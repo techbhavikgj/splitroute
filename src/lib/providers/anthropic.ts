@@ -1,3 +1,4 @@
+import { LIMITS, clampMaxTokens } from "../limits";
 import { estimateMessagesTokens, estimateTokens, usageFromCounts } from "../tokens";
 import type { ChatMessage } from "../types";
 import type { CompletionInput, CompletionOutput } from "./types";
@@ -28,7 +29,7 @@ export async function anthropicComplete(
     },
     body: JSON.stringify({
       model: options.model,
-      max_tokens: input.maxTokens ?? 1200,
+      max_tokens: clampMaxTokens(input.maxTokens, 1200),
       temperature: 0.2,
       system: split.system || undefined,
       messages: split.messages.map((message) => ({
@@ -36,7 +37,7 @@ export async function anthropicComplete(
         content: message.content,
       })),
     }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(LIMITS.providerTimeoutMs),
   });
 
   if (!response.ok) {

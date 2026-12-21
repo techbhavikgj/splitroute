@@ -1,5 +1,7 @@
+import { LIMITS } from "./limits";
 import { BENCHMARK_IDS, getPreset } from "./presets";
 import { executeRoute } from "./router";
+import { RequestError } from "./validate";
 import { percentSaved, roundUsd } from "./tokens";
 import type { RouteResult } from "./types";
 
@@ -29,10 +31,14 @@ export interface BenchmarkReport {
 }
 
 export async function runBenchmark(): Promise<BenchmarkReport> {
+  const deadline = Date.now() + LIMITS.benchmarkTimeoutMs;
   const rows: BenchmarkRow[] = [];
   let demoMode = true;
 
   for (const id of BENCHMARK_IDS) {
+    if (Date.now() > deadline) {
+      throw new RequestError("Benchmark timed out", 504);
+    }
     const preset = getPreset(id);
     if (!preset) continue;
     const [hybrid, cloud] = await Promise.all([

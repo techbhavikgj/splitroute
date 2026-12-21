@@ -88,6 +88,19 @@ Other endpoints:
 - `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite
 - `GET /api/status` — whether local and cloud providers are live or simulated
 
+## Request limits
+
+The proxy rejects oversized or unbounded work before any model call:
+
+- Request body: 64 KiB
+- Messages: 16, each at most 24,000 characters
+- Prompt plus context: 48,000 characters
+- `max_tokens`: 1 to 2048
+- Hybrid plans: at most 6 steps, with per-step and overall timeouts
+
+Rate limits ignore client-supplied `X-Forwarded-For` and `X-Real-IP` unless `TRUST_PROXY=1`, and then only the rightmost forwarded hop is used. A global request and concurrency cap still applies. Limited requests return `429` with `Retry-After`.
+
 ## License
+
 
 MIT

@@ -1,19 +1,119 @@
-const windows = new Map<string, { count: number; resetAt: number }>();
+import { LIMITS } from "./limits";
 
-export function rateLimit(key: string, limit = 40, windowMs = 60_000): boolean {
-  const now = Date.now();
-  const current = windows.get(key);
-  if (!current || current.resetAt <= now) {
-    windows.set(key, { count: 1, resetAt: now + windowMs });
-    return true;
-  }
-  if (current.count >= limit) return false;
-  current.count += 1;
-  return true;
+interface WindowState {
+  count: number;
+  resetAt: number;
 }
 
+export interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSec: number;
+}
+
+const windows = new Map<string, WindowState>();
+let globalWindow: WindowState = { count: 0, resetAt: 0 };
+let inFlight = 0;
+
+const IP_PATTERN =
+  /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)$/;
+
+function prune(now: number): void {
+  if (windows.size < 2_000) return;
+  for (const [key, state] of windows) {
+    if (state.resetAt <= now) windows.delete(key);
+  }
+}
+
+function hit(state: WindowState, limit: number, windowMs: number, now: number): RateLimitResult {
+  if (state.resetAt <= now) {
+    state.count = 1;
+    state.resetAt = now + windowMs;
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (state.count >= limit) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((state.resetAt - now) / 1000)),
+    };
+  }
+  state.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function validIp(value: string): boolean {
+  return value.length > 0 && value.length <= 64 && IP_PATTERN.test(value);
+}
+
+/**
+ * Rate-limit identity.
+ * Client-supplied forwarding headers are ignored unless TRUST_PROXY=1.
+ * Behind a trusted proxy, only the rightmost X-Forwarded-For hop is used,
+ * because that is the address the proxy itself observed.
+ */
 export function clientKey(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return request.headers.get("x-real-ip") || "local";
+  if (process.env.TRUST_PROXY === "1") {
+    const forwarded = request.headers.get("x-forwarded-for");
+    if (forwarded) {
+      const hops = forwarded
+        .split(",")
+        .map((hop) => hop.trim())
+        .filter(Boolean);
+      const rightmost = hops[hops.length - 1];
+      if (rightmost && validIp(rightmost)) return rightmost;
+    }
+  }
+
+  const socketAddress = socketAddressOf(request);
+  if (socketAddress) return socketAddress;
+  return "direct";
+}
+
+function socketAddressOf(request: Request): string | null {
+  const candidate = request as Request & {
+    ip?: unknown;
+    socket?: { remoteAddress?: unknown };
+  };
+  const raw =
+    (typeof candidate.socket?.remoteAddress === "string" && candidate.socket.remoteAddress) ||
+    (typeof candidate.ip === "string" && candidate.ip) ||
+    "";
+  const normalized = raw.replace(/^::ffff:/, "");
+  return validIp(normalized) ? normalized : null;
+}
+
+export function rateLimit(
+  key: string,
+  limit: number = LIMITS.clientRateLimit,
+  windowMs: number = LIMITS.clientRateWindowMs,
+): RateLimitResult {
+  const now = Date.now();
+  prune(now);
+
+  if (globalWindow.resetAt <= now) {
+    globalWindow = { count: 0, resetAt: now + windowMs };
+  }
+  const globalResult = hit(globalWindow, LIMITS.globalRateLimit, windowMs, now);
+  if (!globalResult.allowed) return globalResult;
+
+  const current = windows.get(key) ?? { count: 0, resetAt: 0 };
+  const result = hit(current, limit, windowMs, now);
+  windows.set(key, current);
+  return result;
+}
+
+export function acquireWorkSlot(): (() => void) | null {
+  if (inFlight >= LIMITS.globalConcurrency) return null;
+  inFlight += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    inFlight = Math.max(0, inFlight - 1);
+  };
+}
+
+export function resetRateLimitForTests(): void {
+  windows.clear();
+  globalWindow = { count: 0, resetAt: 0 };
+  inFlight = 0;
 }

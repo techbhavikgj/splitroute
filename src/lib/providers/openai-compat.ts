@@ -1,3 +1,4 @@
+import { LIMITS, clampMaxTokens } from "../limits";
 import { estimateMessagesTokens, estimateTokens, usageFromCounts } from "../tokens";
 import type { CompletionInput, CompletionOutput } from "./types";
 
@@ -22,9 +23,9 @@ export async function openAiCompatComplete(
       model: options.model,
       messages: input.messages,
       temperature: 0.2,
-      max_tokens: input.maxTokens ?? 1200,
+      max_tokens: clampMaxTokens(input.maxTokens, 1200),
     }),
-    signal: AbortSignal.timeout(60000),
+    signal: AbortSignal.timeout(LIMITS.providerTimeoutMs),
   });
 
   if (!response.ok) {

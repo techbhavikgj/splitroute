@@ -1,4 +1,4 @@
-import { clientKey, rateLimit } from "./rate-limit";
+import { acquireWorkSlot, clientKey, rateLimit } from "./rate-limit";
 import { RequestError } from "./validate";
 
 export function corsHeaders(request: Request): HeadersInit {
@@ -16,15 +16,30 @@ export function corsHeaders(request: Request): HeadersInit {
   };
 }
 
+export function tooManyRequests(request: Request, retryAfterSec: number): Response {
+  return Response.json(
+    { error: "Rate limit exceeded. Try again later." },
+    {
+      status: 429,
+      headers: {
+        ...corsHeaders(request),
+        "Retry-After": String(Math.max(1, retryAfterSec)),
+      },
+    },
+  );
+}
+
 export function guard(request: Request, limit = 40): Response | null {
   const path = new URL(request.url).pathname;
-  if (!rateLimit(`${clientKey(request)}:${path}`, limit)) {
-    return Response.json(
-      { error: "Rate limit exceeded. Try again in a minute." },
-      { status: 429, headers: corsHeaders(request) },
-    );
-  }
+  const result = rateLimit(`${clientKey(request)}:${path}`, limit);
+  if (!result.allowed) return tooManyRequests(request, result.retryAfterSec);
   return null;
+}
+
+export function beginWork(request: Request): { release: () => void } | Response {
+  const release = acquireWorkSlot();
+  if (!release) return tooManyRequests(request, 1);
+  return { release };
 }
 
 export function errorResponse(request: Request, error: unknown): Response {

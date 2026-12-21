@@ -1,4 +1,5 @@
 import { classifyQuery } from "./classifier";
+import { LIMITS } from "./limits";
 import type { PlannedStep, RouteMode, RoutePlan, StepKind, StepTarget } from "./types";
 
 function step(
@@ -170,6 +171,10 @@ export function planRoute(
         : localCount === 0
           ? "Hybrid sends this request to the cloud frontier model."
           : `Hybrid runs ${localCount} local step${localCount === 1 ? "" : "s"} and ${cloudCount} cloud step${cloudCount === 1 ? "" : "s"}.`;
+
+  if (steps.length === 0 || steps.length > LIMITS.maxSteps) {
+    throw new Error(`Route plan must contain between 1 and ${LIMITS.maxSteps} steps`);
+  }
 
   return { mode, classification, steps, summary };
 }

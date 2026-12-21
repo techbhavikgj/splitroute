@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { readJsonBody } from "@/lib/body";
 import { executeRoute } from "@/lib/router";
-import { corsHeaders, errorResponse, guard, json, options } from "@/lib/http";
-import { messagesToPrompt, modeFromModel, RequestError } from "@/lib/validate";
-import type { ChatMessage } from "@/lib/types";
+import { beginWork, corsHeaders, errorResponse, guard, json, options } from "@/lib/http";
+import {
+  assertPromptBudget,
+  messagesToPrompt,
+  modeFromModel,
+  parseMaxTokens,
+  readMessages,
+  RequestError,
+} from "@/lib/validate";
 
 export const runtime = "nodejs";
 
@@ -10,36 +17,27 @@ export function OPTIONS(request: Request) {
   return options(request);
 }
 
-function readMessages(body: Record<string, unknown>): ChatMessage[] {
-  if (!Array.isArray(body.messages) || body.messages.length === 0) {
-    throw new RequestError("messages is required");
-  }
-  return body.messages.slice(0, 40).map((item) => {
-    if (!item || typeof item !== "object") throw new RequestError("invalid message");
-    const message = item as { role?: string; content?: unknown };
-    if (message.role !== "system" && message.role !== "user" && message.role !== "assistant") {
-      throw new RequestError("message role must be system, user, or assistant");
-    }
-    if (typeof message.content !== "string") {
-      throw new RequestError("message content must be a string");
-    }
-    return { role: message.role, content: message.content };
-  });
-}
-
 export async function POST(request: Request) {
   const limited = guard(request);
   if (limited) return limited;
+  const work = beginWork(request);
+  if (work instanceof Response) return work;
   try {
-    const body = (await request.json()) as Record<string, unknown>;
-    const messages = readMessages(body);
+    const body = await readJsonBody(request);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new RequestError("JSON body required");
+    }
+    const input = body as Record<string, unknown>;
+    const messages = readMessages(input.messages);
+    const maxTokens = parseMaxTokens(input.max_tokens);
     const { prompt, context } = messagesToPrompt(messages);
     if (!prompt) throw new RequestError("a user message is required");
-    const mode = modeFromModel(body.model);
-    const result = await executeRoute({ mode, prompt, context });
+    assertPromptBudget(prompt, context);
+    const mode = modeFromModel(input.model);
+    const result = await executeRoute({ mode, prompt, context, maxTokens });
     const created = Math.floor(Date.now() / 1000);
     const id = `chatcmpl-${randomUUID()}`;
-    const model = typeof body.model === "string" && body.model ? body.model : "hybrid-router";
+    const model = typeof input.model === "string" && input.model ? input.model : "hybrid-router";
     const payload = {
       id,
       object: "chat.completion",
@@ -68,7 +66,7 @@ export async function POST(request: Request) {
       },
     };
 
-    if (body.stream === true) {
+    if (input.stream === true) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         start(controller) {
@@ -110,5 +108,7 @@ export async function POST(request: Request) {
     return json(request, payload);
   } catch (error) {
     return errorResponse(request, error);
+  } finally {
+    work.release();
   }
 }

@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { LIMITS, clampMaxTokens } from "./limits";
 import { completeStep, getRuntimeStatus } from "./providers";
 import { applyPriceOverrides, LOCAL_PRICE, priceForModel } from "./pricing";
 import { planRoute } from "./splitter";
 import { costUsd, estimateTokens, percentSaved, roundUsd } from "./tokens";
+import { assertPromptBudget, RequestError } from "./validate";
 import type {
   ChatMessage,
   Ledger,
@@ -120,19 +122,40 @@ export function estimateFullCloudBaseline(
   };
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new RequestError(`${label} timed out`, 504)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function executeRoute(
-  input: { mode: RouteMode; prompt: string; context?: string },
+  input: { mode: RouteMode; prompt: string; context?: string; maxTokens?: number },
   options: ExecuteOptions = {},
 ): Promise<RouteResult> {
   const started = Date.now();
   const context = input.context ?? "";
+  assertPromptBudget(input.prompt, context);
   const plan = planRoute(input.prompt, context, input.mode);
+  if (plan.steps.length > LIMITS.maxSteps) {
+    throw new RequestError(`Route plan exceeds ${LIMITS.maxSteps} steps`);
+  }
   options.onPlan?.(plan);
   const runtime = await getRuntimeStatus();
   const cloudPrice = runtime.cloud.price;
   const traces: StepTrace[] = [];
+  const deadline = started + LIMITS.routeTimeoutMs;
 
   for (const step of plan.steps) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new RequestError("Route timed out", 504);
     const messages: ChatMessage[] = [
       { role: "system", content: systemFor(step) },
       {
@@ -140,11 +163,16 @@ export async function executeRoute(
         content: userFor(step, input.prompt, context, traces, input.mode),
       },
     ];
-    const completion = await completeStep({
-      messages,
-      target: step.target,
-      maxTokens: step.target === "cloud" ? 1400 : 900,
-    });
+    const fallbackTokens = step.target === "cloud" ? 1400 : 900;
+    const completion = await withTimeout(
+      completeStep({
+        messages,
+        target: step.target,
+        maxTokens: clampMaxTokens(input.maxTokens, fallbackTokens),
+      }),
+      Math.min(LIMITS.stepTimeoutMs, remaining),
+      "Step",
+    );
     const price =
       step.target === "local"
         ? LOCAL_PRICE

@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { POST as benchmarkPost } from "../src/app/api/benchmark/route";
 import { POST as planPost } from "../src/app/api/plan/route";
 import { POST as routePost } from "../src/app/api/route/route";
 import { GET as statusGet } from "../src/app/api/status/route";
 import { POST as chatPost } from "../src/app/v1/chat/completions/route";
 import { GET as modelsGet } from "../src/app/v1/models/route";
+import { resetRateLimitForTests } from "../src/lib/rate-limit";
 
 function jsonRequest(url: string, body: unknown) {
   return new Request(url, {
@@ -14,6 +16,8 @@ function jsonRequest(url: string, body: unknown) {
 }
 
 describe("API endpoints", () => {
+  beforeEach(() => resetRateLimitForTests());
+
   it("reports demo runtime status", async () => {
     const response = await statusGet(new Request("http://localhost/api/status"));
     expect(response.status).toBe(200);
@@ -78,5 +82,49 @@ describe("API endpoints", () => {
     const response = modelsGet(new Request("http://localhost/v1/models"));
     const payload = await response.json();
     expect(payload.data.map((model: { id: string }) => model.id)).toContain("hybrid-router");
+  });
+
+  it("runs hybrid, full cloud, and local-only playground routes", async () => {
+    for (const mode of ["hybrid", "cloud", "local"] as const) {
+      const response = await routePost(
+        jsonRequest("http://localhost/api/route", {
+          mode,
+          prompt: "Rewrite this email so it is shorter and still mentions Friday.",
+          context: "Please send the checklist by Friday.",
+        }),
+      );
+      expect(response.status).toBe(200);
+      const result = await response.json();
+      expect(result.mode).toBe(mode);
+      expect(result.answer.length).toBeGreaterThan(10);
+      if (mode === "local") expect(result.ledger.cloudTokens).toBe(0);
+      if (mode === "cloud") expect(result.ledger.localTokens).toBe(0);
+    }
+  });
+
+  it("serves full-cloud and local-only chat completions", async () => {
+    for (const model of ["full-cloud", "local-only"] as const) {
+      const response = await chatPost(
+        jsonRequest("http://localhost/v1/chat/completions", {
+          model,
+          messages: [{ role: "user", content: "What is a token in a language model?" }],
+          max_tokens: 256,
+        }),
+      );
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.object).toBe("chat.completion");
+      expect(payload.splitroute.mode).toBe(model === "full-cloud" ? "cloud" : "local");
+    }
+  });
+
+  it("runs the benchmark suite", async () => {
+    const response = await benchmarkPost(
+      new Request("http://localhost/api/benchmark", { method: "POST" }),
+    );
+    expect(response.status).toBe(200);
+    const report = await response.json();
+    expect(report.rows.length).toBeGreaterThan(3);
+    expect(report.totals.cloudTokensSavedPct).toBeGreaterThan(0);
   });
 });

@@ -90,5 +90,6 @@ export function demoFallbackEnabled(): boolean {
 
 export function maxPromptChars(): number {
   const raw = Number(process.env.MAX_PROMPT_CHARS || 48000);
-  return Number.isFinite(raw) && raw > 1000 ? raw : 48000;
+  if (!Number.isFinite(raw)) return 48000;
+  return Math.min(48000, Math.max(1000, Math.floor(raw)));
 }

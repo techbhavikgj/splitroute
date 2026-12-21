@@ -1,5 +1,6 @@
+import { readJsonBody } from "@/lib/body";
 import { executeRoute } from "@/lib/router";
-import { corsHeaders, errorResponse, guard, options } from "@/lib/http";
+import { beginWork, corsHeaders, errorResponse, guard, options } from "@/lib/http";
 import { parseRouteRequest } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -11,8 +12,10 @@ export function OPTIONS(request: Request) {
 export async function POST(request: Request) {
   const limited = guard(request);
   if (limited) return limited;
+  const work = beginWork(request);
+  if (work instanceof Response) return work;
   try {
-    const parsed = parseRouteRequest(await request.json());
+    const parsed = parseRouteRequest(await readJsonBody(request));
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
@@ -29,6 +32,7 @@ export async function POST(request: Request) {
           const message = error instanceof Error ? error.message : "Route failed";
           send("error", { error: message });
         } finally {
+          work.release();
           controller.close();
         }
       },
@@ -42,6 +46,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
+    work.release();
     return errorResponse(request, error);
   }
 }

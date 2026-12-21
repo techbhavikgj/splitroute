@@ -9,9 +9,42 @@ export type StepKind =
   | "format"
   | "full";
 
+export type ChatRole = "system" | "user" | "assistant" | "tool";
+
+export interface ToolCall {
+  id: string;
+  type: "function";
+  function: {
+    name: string;
+    arguments: string;
+  };
+}
+
+export interface ToolDefinition {
+  type: "function";
+  function: {
+    name: string;
+    description?: string;
+    parameters?: Record<string, unknown>;
+  };
+}
+
+export type ToolChoice =
+  | "none"
+  | "auto"
+  | "required"
+  | { type: "function"; function: { name: string } };
+
 export interface ChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
+  role: ChatRole;
+  content: string | null;
+  name?: string;
+  tool_call_id?: string;
+  tool_calls?: ToolCall[];
+}
+
+export function messageText(message: { content?: string | null }): string {
+  return typeof message.content === "string" ? message.content : "";
 }
 
 export interface PriceQuote {

@@ -1,12 +1,12 @@
 import { cloudConfig, demoFallbackEnabled, localConfig } from "../config";
 import { applyPriceOverrides, priceForModel } from "../pricing";
 import type { RuntimeStatus } from "../types";
-import { anthropicComplete } from "./anthropic";
-import { demoComplete } from "./demo";
-import { openAiCompatComplete, probeOpenAiCompat } from "./openai-compat";
+import { anthropicComplete, anthropicStream } from "./anthropic";
+import { demoComplete, demoStream } from "./demo";
+import { openAiCompatComplete, openAiCompatStream, probeOpenAiCompat } from "./openai-compat";
 import { canSpendPaidCall, recordPaidCall, type PaidBudget } from "../paid-budget";
 import { RequestError } from "../validate";
-import type { CompletionInput, CompletionOutput } from "./types";
+import type { CompletionInput, CompletionOutput, StreamEvent } from "./types";
 
 let localProbe: { at: number; ok: boolean } | null = null;
 
@@ -87,6 +87,37 @@ async function completeCloud(input: CompletionInput): Promise<CompletionOutput> 
   return demoComplete({ ...input, target: "cloud" });
 }
 
+async function streamLocal(input: CompletionInput): Promise<AsyncGenerator<StreamEvent>> {
+  const local = localConfig();
+  if (await localAvailable()) {
+    return openAiCompatStream(input, {
+      baseUrl: local.baseUrl,
+      apiKey: local.apiKey,
+      model: local.model,
+      provider: "local",
+    });
+  }
+  if (!demoFallbackEnabled()) throw new Error("Local model endpoint is unavailable");
+  return demoStream({ ...input, target: "local" });
+}
+
+async function streamCloud(input: CompletionInput): Promise<AsyncGenerator<StreamEvent>> {
+  const cloud = cloudConfig();
+  if (cloud) {
+    if (cloud.provider === "anthropic") {
+      return anthropicStream(input, { apiKey: cloud.apiKey, model: cloud.model });
+    }
+    return openAiCompatStream(input, {
+      baseUrl: cloud.baseUrl,
+      apiKey: cloud.apiKey,
+      model: cloud.model,
+      provider: cloud.provider,
+    });
+  }
+  if (!demoFallbackEnabled()) throw new Error("No cloud API key is configured");
+  return demoStream({ ...input, target: "cloud" });
+}
+
 export async function completeStep(
   input: CompletionInput,
   budget?: PaidBudget,
@@ -102,4 +133,18 @@ export async function completeStep(
     recordPaidCall(budget, result.usage.totalTokens);
   }
   return result;
+}
+
+export async function* streamStep(input: CompletionInput): AsyncGenerator<StreamEvent> {
+  if (input.simulate) {
+    yield* demoStream(input);
+    return;
+  }
+  try {
+    const stream = input.target === "local" ? await streamLocal(input) : await streamCloud(input);
+    yield* stream;
+  } catch (error) {
+    if (!demoFallbackEnabled()) throw error;
+    yield* demoStream(input);
+  }
 }

@@ -1,13 +1,44 @@
 import { estimateMessagesTokens, estimateTokens, usageFromCounts } from "../tokens";
-import type { ChatMessage } from "../types";
-import type { CompletionInput, CompletionOutput } from "./types";
+import type { ChatMessage, ToolCall } from "../types";
+import { messageText } from "../types";
+import type { CompletionInput, CompletionOutput, StreamEvent } from "./types";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function lastUser(messages: ChatMessage[]): string {
-  return [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const message = [...messages].reverse().find((item) => item.role === "user");
+  return message ? messageText(message) : "";
+}
+
+function demoToolCall(input: CompletionInput): ToolCall | null {
+  if (!input.tools?.length || input.toolChoice === "none") return null;
+  const last = input.messages[input.messages.length - 1];
+  if (last?.role === "tool" || last?.role === "assistant") return null;
+  const chosenName =
+    input.toolChoice && typeof input.toolChoice === "object" ? input.toolChoice.function.name : "";
+  const chosen = chosenName
+    ? input.tools.find((tool) => tool.function.name === chosenName)
+    : input.tools[0];
+  if (!chosen) return null;
+  const properties = chosen.function.parameters?.properties;
+  const args: Record<string, string> = {};
+  if (properties && typeof properties === "object") {
+    const first = Object.keys(properties)[0];
+    if (first) args[first] = lastUser(input.messages).slice(0, 80) || "demo";
+  }
+  return {
+    id: "call_demo_1",
+    type: "function",
+    function: { name: chosen.function.name, arguments: JSON.stringify(args) },
+  };
+}
+
+function demoToolAnswer(messages: ChatMessage[]): string | null {
+  const last = messages[messages.length - 1];
+  if (last?.role !== "tool") return null;
+  return `Tool result received for ${last.tool_call_id ?? "the previous call"}: ${messageText(last) || "ok"}. The demo engine finished the tool loop.`;
 }
 
 function clip(text: string, max = 280): string {
@@ -216,27 +247,78 @@ function cloudAnswer(task: string, notes: string): string {
 
 export async function demoComplete(input: CompletionInput): Promise<CompletionOutput> {
   const started = Date.now();
+  const toolCall = demoToolCall(input);
+  const toolAnswer = demoToolAnswer(input.messages);
   const prompt = lastUser(input.messages);
-  const source = input.messages.map((message) => message.content).join("\n");
+  const source = input.messages.map((message) => messageText(message)).join("\n");
   const task = detectTask(source);
   const instruction = prompt;
-  const text =
-    input.target === "cloud"
-      ? cloudAnswer(task, source)
-      : localAnswer(task, instruction, source);
+  const text = toolCall
+    ? ""
+    : toolAnswer ??
+      (input.target === "cloud"
+        ? cloudAnswer(task, source)
+        : localAnswer(task, instruction, source));
 
   const base = input.target === "local" ? 70 : 180;
-  const jitter = Math.min(90, Math.round(estimateTokens(text) / 8));
+  const jitter = Math.min(90, Math.round(estimateTokens(text || toolCall?.function.name || "") / 8));
   await sleep(base + jitter);
 
   const inputTokens = estimateMessagesTokens(input.messages);
-  const outputTokens = estimateTokens(text);
+  const outputTokens = estimateTokens(text || toolCall?.function.arguments || "tool");
   return {
     text,
+    toolCalls: toolCall ? [toolCall] : undefined,
+    finishReason: toolCall ? "tool_calls" : "stop",
     model: input.target === "local" ? "demo-local-8b" : "demo-frontier",
     provider: "demo",
     simulated: true,
     usage: usageFromCounts(inputTokens, outputTokens, true),
     latencyMs: Date.now() - started,
+  };
+}
+
+function chunkText(text: string): string[] {
+  if (!text) return [];
+  const parts = text.match(/[\s\S]{1,48}/g);
+  return parts ?? [text];
+}
+
+export async function* demoStream(input: CompletionInput): AsyncGenerator<StreamEvent> {
+  const result = await demoComplete(input);
+  const model = result.model;
+  yield { delta: { role: "assistant" }, model };
+  if (result.toolCalls?.length) {
+    for (const [index, call] of result.toolCalls.entries()) {
+      yield {
+        delta: {
+          tool_calls: [
+            {
+              index,
+              id: call.id,
+              type: "function",
+              function: { name: call.function.name, arguments: "" },
+            },
+          ],
+        },
+        model,
+      };
+      for (const piece of chunkText(call.function.arguments)) {
+        yield {
+          delta: { tool_calls: [{ index, function: { arguments: piece } }] },
+          model,
+        };
+      }
+    }
+  } else {
+    for (const piece of chunkText(result.text)) {
+      yield { delta: { content: piece }, model };
+    }
+  }
+  yield {
+    delta: {},
+    finishReason: result.finishReason,
+    usage: result.usage,
+    model,
   };
 }

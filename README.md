@@ -67,7 +67,35 @@ const response = await client.chat.completions.create({
   model: "hybrid-router", // or "full-cloud" or "local-only"
   messages: [{ role: "user", content: "Summarize these logs and find the root cause." }],
 });
+
+const stream = await client.chat.completions.create({
+  model: "hybrid-router",
+  stream: true,
+  stream_options: { include_usage: true },
+  messages: [{ role: "user", content: "What is a token?" }],
+});
 ```
+
+`POST /v1/chat/completions` accepts `stream: true` and returns OpenAI `chat.completion.chunk` events ending in `data: [DONE]`. `stream_options.include_usage` adds a final usage chunk.
+
+Tool-calling turns are passed through. Send `tools`, `tool_choice`, and `parallel_tool_calls`, and include assistant `tool_calls` plus `role: "tool"` messages with `tool_call_id`. Assistant `content` may be null when `tool_calls` is present. `local-only` sends tool turns to the local model. `hybrid-router` and `full-cloud` send tool turns to the cloud model, while requests without tools still use the hybrid split.
+
+Demo-mode tool call:
+
+```bash
+curl http://127.0.0.1:43123/v1/chat/completions \
+  -H "content-type: application/json" \
+  -d '{"model":"hybrid-router","messages":[{"role":"user","content":"What is the weather in Seattle?"}],"tools":[{"type":"function","function":{"name":"get_weather","parameters":{"type":"object","properties":{"city":{"type":"string"}}}}}]}'
+```
+
+The demo response uses `finish_reason: "tool_calls"`. Return the tool output as `{"role":"tool","tool_call_id":"call_demo_1","content":"62F and cloudy"}`.
+
+Coding agents:
+
+- Cline: OpenAI Compatible provider, base URL `http://127.0.0.1:43123/v1`, model `hybrid-router`
+- Continue: `provider: openai`, `apiBase: http://127.0.0.1:43123/v1`, `model: hybrid-router`
+- Open WebUI: OpenAI connection URL `http://127.0.0.1:43123/v1`
+- Cursor BYOK: override the OpenAI base URL to `http://127.0.0.1:43123/v1` and add model `hybrid-router`
 
 `GET /v1/models` lists the three router models.
 
@@ -87,6 +115,7 @@ Other endpoints:
 - `POST /api/route/stream` — server-sent events for the live trace
 - `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite. The default run uses the demo engine and makes no paid calls. A live run requires `{"live":true,"confirm":"run-live-benchmark"}` and is capped at 2 tasks, 6 paid cloud calls, and 12,000 cloud tokens.
 - `GET /api/status` — whether local and cloud providers are live or simulated
+- `GET /api/health` — lightweight health check
 
 ## Request limits
 
@@ -98,7 +127,7 @@ The proxy rejects oversized or unbounded work before any model call:
 - `max_tokens`: 1 to 2048
 - Hybrid plans: at most 6 steps, with per-step and overall timeouts
 
-Rate limits ignore client-supplied `X-Forwarded-For` and `X-Real-IP` unless `TRUST_PROXY=1`, and then only the rightmost forwarded hop is used. A global request and concurrency cap still applies. Limited requests return `429` with `Retry-After`.
+Rate limits ignore client-supplied `X-Forwarded-For` and `X-Real-IP` unless `TRUST_PROXY=1`, and then only the rightmost forwarded hop is used. Status, health, plan, and model-list requests use a separate public rate-limit bucket from model routes. A global request and concurrency cap still applies within each bucket. Limited requests return `429` with `Retry-After`.
 
 ## License
 

@@ -24,10 +24,19 @@ export function estimateTokens(text: string): number {
 }
 
 export function estimateMessagesTokens(
-  messages: { role: string; content: string }[],
+  messages: { role: string; content?: string | null; tool_calls?: { function?: { name?: string; arguments?: string } }[] }[],
 ): number {
   return messages.reduce((sum, message) => {
-    return sum + 4 + estimateTokens(message.role) + estimateTokens(message.content);
+    const toolText = (message.tool_calls ?? [])
+      .map((call) => `${call.function?.name ?? ""} ${call.function?.arguments ?? ""}`)
+      .join(" ");
+    return (
+      sum +
+      4 +
+      estimateTokens(message.role) +
+      estimateTokens(message.content ?? "") +
+      estimateTokens(toolText)
+    );
   }, 2);
 }
 

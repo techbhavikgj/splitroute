@@ -11,7 +11,7 @@ export function OPTIONS(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const limited = guard(request, 60);
+  const limited = guard(request, 60, "public");
   if (limited) return limited;
   try {
     const parsed = parseRouteRequest(await readJsonBody(request));

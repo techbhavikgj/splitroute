@@ -1,4 +1,4 @@
-import { acquireWorkSlot, clientKey, rateLimit } from "./rate-limit";
+import { acquireWorkSlot, clientKey, rateLimit, type RateBucket } from "./rate-limit";
 import { RequestError } from "./validate";
 
 export function corsHeaders(request: Request): HeadersInit {
@@ -29,9 +29,13 @@ export function tooManyRequests(request: Request, retryAfterSec: number): Respon
   );
 }
 
-export function guard(request: Request, limit = 40): Response | null {
+export function guard(
+  request: Request,
+  limit = 40,
+  bucket: RateBucket = "model",
+): Response | null {
   const path = new URL(request.url).pathname;
-  const result = rateLimit(`${clientKey(request)}:${path}`, limit);
+  const result = rateLimit(`${bucket}:${clientKey(request)}:${path}`, limit, undefined, bucket);
   if (!result.allowed) return tooManyRequests(request, result.retryAfterSec);
   return null;
 }

@@ -486,7 +486,71 @@ const client = new OpenAI({
 const response = await client.chat.completions.create({
   model: "hybrid-router",
   messages: [{ role: "user", content: "Summarize these logs and find the root cause." }],
-});`}</pre>
+});
+
+const stream = await client.chat.completions.create({
+  model: "hybrid-router",
+  stream: true,
+  stream_options: { include_usage: true },
+  messages: [{ role: "user", content: "What is a token?" }],
+});
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
+}`}</pre>
+          <h3>4. Tool calls for coding agents</h3>
+          <p className="muted small">
+            Requests with <code>tools</code>, assistant <code>tool_calls</code>, or{" "}
+            <code>role: &quot;tool&quot;</code> are passed through. <code>local-only</code> uses the
+            local model. <code>hybrid-router</code> and <code>full-cloud</code> send tool turns to
+            the cloud model. Lightweight requests without tools still use the hybrid split.
+          </p>
+          <pre className="snippet">{`curl http://127.0.0.1:43123/v1/chat/completions \\
+  -H "content-type: application/json" \\
+  -d '{
+    "model": "hybrid-router",
+    "messages": [{"role":"user","content":"What is the weather in Seattle?"}],
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "Look up the weather for a city",
+        "parameters": {
+          "type": "object",
+          "properties": { "city": { "type": "string" } },
+          "required": ["city"]
+        }
+      }
+    }]
+  }'`}</pre>
+          <p className="muted small">
+            In demo mode the proxy answers that request with <code>finish_reason: &quot;tool_calls&quot;</code>{" "}
+            and a <code>get_weather</code> call. Send the tool result back as a{" "}
+            <code>role: &quot;tool&quot;</code> message with the same <code>tool_call_id</code>.
+          </p>
+          <h3>5. Connect a coding agent</h3>
+          <p className="muted small">
+            Use base URL <code>http://127.0.0.1:43123/v1</code> and model{" "}
+            <code>hybrid-router</code>, <code>full-cloud</code>, or <code>local-only</code>. Any
+            non-empty API key works for a local server.
+          </p>
+          <pre className="snippet">{`Cline: Settings → API Provider → OpenAI Compatible
+  Base URL: http://127.0.0.1:43123/v1
+  Model: hybrid-router
+
+Continue: config.yaml
+  models:
+    - name: SplitRoute
+      provider: openai
+      model: hybrid-router
+      apiBase: http://127.0.0.1:43123/v1
+      apiKey: unused
+
+Open WebUI: Admin → Settings → Connections → OpenAI API
+  URL: http://127.0.0.1:43123/v1
+
+Cursor BYOK: Settings → Models → OpenAI API Key
+  Override OpenAI Base URL: http://127.0.0.1:43123/v1
+  Add model: hybrid-router`}</pre>
           <h3>Trace endpoint</h3>
           <p className="muted small">
             <code>POST /api/route</code> returns the full step-by-step ledger. Modes are{" "}

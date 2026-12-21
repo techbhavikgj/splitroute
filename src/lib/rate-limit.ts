@@ -10,8 +10,13 @@ export interface RateLimitResult {
   retryAfterSec: number;
 }
 
+export type RateBucket = "public" | "model";
+
 const windows = new Map<string, WindowState>();
-let globalWindow: WindowState = { count: 0, resetAt: 0 };
+const globalWindows: Record<RateBucket, WindowState> = {
+  public: { count: 0, resetAt: 0 },
+  model: { count: 0, resetAt: 0 },
+};
 let inFlight = 0;
 let benchmarkLocked = false;
 
@@ -86,14 +91,18 @@ export function rateLimit(
   key: string,
   limit: number = LIMITS.clientRateLimit,
   windowMs: number = LIMITS.clientRateWindowMs,
+  bucket: RateBucket = "model",
 ): RateLimitResult {
   const now = Date.now();
   prune(now);
 
+  const globalWindow = globalWindows[bucket];
   if (globalWindow.resetAt <= now) {
-    globalWindow = { count: 0, resetAt: now + windowMs };
+    globalWindows[bucket] = { count: 0, resetAt: now + windowMs };
   }
-  const globalResult = hit(globalWindow, LIMITS.globalRateLimit, windowMs, now);
+  const activeGlobal = globalWindows[bucket];
+  const globalLimit = bucket === "public" ? LIMITS.publicGlobalRateLimit : LIMITS.globalRateLimit;
+  const globalResult = hit(activeGlobal, globalLimit, windowMs, now);
   if (!globalResult.allowed) return globalResult;
 
   const current = windows.get(key) ?? { count: 0, resetAt: 0 };
@@ -126,7 +135,8 @@ export function acquireBenchmarkLock(): (() => void) | null {
 
 export function resetRateLimitForTests(): void {
   windows.clear();
-  globalWindow = { count: 0, resetAt: 0 };
+  globalWindows.public = { count: 0, resetAt: 0 };
+  globalWindows.model = { count: 0, resetAt: 0 };
   inFlight = 0;
   benchmarkLocked = false;
 }

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { applyStepAssignments, assignmentFor, estimatePlan } from "./assignments";
 import { LIMITS, clampMaxTokens } from "./limits";
 import { completeStep, getRuntimeStatus } from "./providers";
 import { applyPriceOverrides, LOCAL_PRICE, priceForModel } from "./pricing";
@@ -11,6 +12,7 @@ import type {
   PlannedStep,
   RouteMode,
   RouteResult,
+  StepAssignment,
   StepTrace,
 } from "./types";
 
@@ -139,19 +141,26 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
 }
 
 export async function executeRoute(
-  input: { mode: RouteMode; prompt: string; context?: string; maxTokens?: number },
+  input: {
+    mode: RouteMode;
+    prompt: string;
+    context?: string;
+    maxTokens?: number;
+    stepAssignments?: Record<string, StepAssignment>;
+  },
   options: ExecuteOptions = {},
 ): Promise<RouteResult> {
   const started = Date.now();
   const context = input.context ?? "";
   assertPromptBudget(input.prompt, context);
-  const plan = planRoute(input.prompt, context, input.mode);
-  if (plan.steps.length > LIMITS.maxSteps) {
-    throw new RequestError(`Route plan exceeds ${LIMITS.maxSteps} steps`);
-  }
-  options.onPlan?.(plan);
   const runtime = await getRuntimeStatus();
   const cloudPrice = runtime.cloud.price;
+  const planned = estimatePlan(planRoute(input.prompt, context, input.mode), input.prompt, context, cloudPrice);
+  if (planned.steps.length > LIMITS.maxSteps) {
+    throw new RequestError(`Route plan exceeds ${LIMITS.maxSteps} steps`);
+  }
+  const plan = applyStepAssignments(planned, input.stepAssignments);
+  options.onPlan?.(plan);
   const traces: StepTrace[] = [];
   const deadline = started + LIMITS.routeTimeoutMs;
 
@@ -166,6 +175,7 @@ export async function executeRoute(
       },
     ];
     const fallbackTokens = step.target === "cloud" ? 1400 : 900;
+    const assignment = assignmentFor(step.id, input.stepAssignments);
     const completion = await withTimeout(
       completeStep(
         {
@@ -173,6 +183,8 @@ export async function executeRoute(
           target: step.target,
           maxTokens: clampMaxTokens(input.maxTokens, fallbackTokens),
           simulate: options.simulate,
+          provider: assignment?.provider,
+          model: assignment?.model,
         },
         options.budget,
       ),

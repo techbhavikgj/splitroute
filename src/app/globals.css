@@ -202,8 +202,46 @@ textarea.context { min-height: 150px; }
 .badge.local { background: var(--local-soft); color: var(--local); }
 .badge.cloud { background: var(--cloud-soft); color: var(--cloud); }
 
+.step.assign { grid-template-columns: 84px 1fr; }
 .step strong { display: block; }
 .step p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.type {
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+}
+.assign-row, .default-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.assign-row label, .default-grid label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.assign-row select, .default-grid select {
+  background: var(--bg-inset);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 8px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.defaults { margin-top: 12px; }
+.defaults summary { cursor: pointer; color: var(--text); }
 
 .answer {
   white-space: pre-wrap;

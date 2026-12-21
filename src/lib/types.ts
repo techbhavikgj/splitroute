@@ -9,6 +9,28 @@ export type StepKind =
   | "format"
   | "full";
 
+export type TaskType =
+  | "extraction"
+  | "summarization"
+  | "formatting"
+  | "classification"
+  | "reasoning"
+  | "coding"
+  | "synthesis";
+
+export interface StepAssignment {
+  target: StepTarget;
+  provider?: string;
+  model?: string;
+}
+
+export interface TokenCostEstimate {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  costUsd: number;
+}
+
 export type ChatRole = "system" | "user" | "assistant" | "tool";
 
 export interface ToolCall {
@@ -70,9 +92,35 @@ export interface PlannedStep {
   index: number;
   title: string;
   kind: StepKind;
+  taskType: TaskType;
+  description: string;
   target: StepTarget;
+  suggestedTarget: StepTarget;
   instruction: string;
   rationale: string;
+  complexity: Complexity;
+  estimate: {
+    local: TokenCostEstimate;
+    cloud: TokenCostEstimate;
+  };
+}
+
+export interface PlanEstimate {
+  cloudTokens: number;
+  localTokens: number;
+  costUsd: number;
+  fullCloudTokens: number;
+  fullCloudCostUsd: number;
+  cloudTokensSavedPct: number;
+  costSavedPct: number;
+}
+
+export interface CloudProviderOption {
+  id: string;
+  provider: string;
+  model: string;
+  available: boolean;
+  simulated: boolean;
 }
 
 export interface RoutePlan {
@@ -80,6 +128,8 @@ export interface RoutePlan {
   classification: Classification;
   steps: PlannedStep[];
   summary: string;
+  estimate: PlanEstimate;
+  cloudProviders: CloudProviderOption[];
 }
 
 export interface TokenUsage {
@@ -152,6 +202,7 @@ export interface RuntimeStatus {
     model: string;
     price: PriceQuote;
   };
+  cloudProviders: CloudProviderOption[];
 }
 
 export interface RouteRequest {

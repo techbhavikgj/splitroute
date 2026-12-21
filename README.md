@@ -111,7 +111,8 @@ curl http://127.0.0.1:43123/api/route \
 
 Other endpoints:
 
-- `POST /api/plan` — preview the split without running models
+- `POST /api/plan` — preview the split with task types, suggested targets, and token/cost estimates
+- `POST /api/route` and `POST /api/route/stream` accept `stepAssignments` or `stepOverrides` (`step-1` through `step-6` mapped to `{ "target": "local" | "cloud", "provider"?, "model"? }`) so a planned step can be forced onto a chosen device or cloud provider
 - `POST /api/route/stream` — server-sent events for the live trace
 - `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite. The default run uses the demo engine and makes no paid calls. A live run requires `{"live":true,"confirm":"run-live-benchmark"}` and is capped at 2 tasks, 6 paid cloud calls, and 12,000 cloud tokens.
 - `GET /api/status` — whether local and cloud providers are live or simulated

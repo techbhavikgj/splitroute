@@ -3,7 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { PRESETS, type PresetWorkload } from "@/lib/presets";
 import { formatTokens, formatUsd } from "@/lib/tokens";
-import type { Ledger, RouteMode, RoutePlan, RouteResult, RuntimeStatus, StepTrace } from "@/lib/types";
+import type {
+  Ledger,
+  RouteMode,
+  RoutePlan,
+  RouteResult,
+  RuntimeStatus,
+  StepAssignment,
+  StepTarget,
+  StepTrace,
+  TaskType,
+} from "@/lib/types";
 
 type View = "playground" | "benchmark" | "docs";
 
@@ -39,6 +49,33 @@ interface BenchmarkReport {
 }
 
 const SESSION_KEY = "splitroute-session";
+const DEFAULTS_KEY = "splitroute-task-defaults";
+const AUTORUN_KEY = "splitroute-autorun-defaults";
+
+const TASK_TYPES: TaskType[] = [
+  "extraction",
+  "summarization",
+  "formatting",
+  "classification",
+  "reasoning",
+  "coding",
+  "synthesis",
+];
+
+const FACTORY_DEFAULTS: Record<TaskType, StepTarget> = {
+  extraction: "local",
+  summarization: "local",
+  formatting: "local",
+  classification: "local",
+  reasoning: "cloud",
+  coding: "cloud",
+  synthesis: "cloud",
+};
+
+function savedPercent(baseline: number, actual: number): number {
+  if (baseline <= 0) return 0;
+  return Math.round(Math.max(0, ((baseline - actual) / baseline) * 100) * 10) / 10;
+}
 
 function emptySession() {
   return { requests: 0, cloudTokensSaved: 0, costSavedUsd: 0 };
@@ -57,6 +94,9 @@ export function SplitRouteApp() {
   const [error, setError] = useState<string | null>(null);
   const [benchmark, setBenchmark] = useState<BenchmarkReport | null>(null);
   const [session, setSession] = useState(emptySession);
+  const [assignments, setAssignments] = useState<Record<string, StepAssignment>>({});
+  const [typeDefaults, setTypeDefaults] = useState(FACTORY_DEFAULTS);
+  const [autoRunDefaults, setAutoRunDefaults] = useState(false);
 
   useEffect(() => {
     const raw = localStorage.getItem(SESSION_KEY);
@@ -67,6 +107,15 @@ export function SplitRouteApp() {
         setSession(emptySession());
       }
     }
+    const storedDefaults = localStorage.getItem(DEFAULTS_KEY);
+    if (storedDefaults) {
+      try {
+        setTypeDefaults({ ...FACTORY_DEFAULTS, ...JSON.parse(storedDefaults) });
+      } catch {
+        setTypeDefaults(FACTORY_DEFAULTS);
+      }
+    }
+    setAutoRunDefaults(localStorage.getItem(AUTORUN_KEY) === "1");
     fetch("/api/status")
       .then((response) => response.json())
       .then((payload: StatusPayload) => setStatus(payload))
@@ -75,7 +124,9 @@ export function SplitRouteApp() {
 
   useEffect(() => {
     const handle = window.setTimeout(() => {
-      void preview("hybrid");
+      void preview("hybrid").catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : "Preview failed");
+      });
     }, 250);
     return () => window.clearTimeout(handle);
     // Preview whenever the prompt changes.
@@ -108,36 +159,108 @@ export function SplitRouteApp() {
     setError(null);
   }
 
-  async function preview(mode: RouteMode) {
+  function seedAssignments(nextPlan: RoutePlan, defaults = typeDefaults) {
+    const next: Record<string, StepAssignment> = {};
+    for (const step of nextPlan.steps) {
+      next[step.id] = {
+        target: defaults[step.taskType] ?? step.suggestedTarget,
+      };
+    }
+    setAssignments(next);
+    return next;
+  }
+
+  async function preview(mode: RouteMode, defaults = typeDefaults) {
     if (!prompt.trim()) {
       setPlan(null);
-      return;
+      setAssignments({});
+      return null;
     }
+    const response = await fetch("/api/plan", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ mode, prompt, context, presetId }),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Preview failed");
+    const nextPlan = payload as RoutePlan;
+    setPlan(nextPlan);
+    seedAssignments(nextPlan, defaults);
+    return nextPlan;
+  }
+
+  async function planTasks() {
+    setBusy("plan");
+    setError(null);
     try {
-      const response = await fetch("/api/plan", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode, prompt, context, presetId }),
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Preview failed");
-      setPlan(payload as RoutePlan);
+      await preview("hybrid");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Preview failed");
+      setError(err instanceof Error ? err.message : "Plan failed");
+    } finally {
+      setBusy(null);
     }
   }
 
-  async function run(mode: RouteMode) {
+  function updateDefault(taskType: TaskType, target: StepTarget) {
+    setTypeDefaults((current) => {
+      const next = { ...current, [taskType]: target };
+      localStorage.setItem(DEFAULTS_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function toggleAutoRun(enabled: boolean) {
+    setAutoRunDefaults(enabled);
+    localStorage.setItem(AUTORUN_KEY, enabled ? "1" : "0");
+  }
+
+  function assignStep(stepId: string, patch: Partial<StepAssignment>) {
+    setAssignments((current) => ({
+      ...current,
+      [stepId]: { ...current[stepId], target: current[stepId]?.target ?? "local", ...patch },
+    }));
+  }
+
+  const liveEstimate = useMemo(() => {
+    if (!plan) return null;
+    let cloudTokens = 0;
+    let localTokens = 0;
+    let costUsd = 0;
+    for (const step of plan.steps) {
+      const target = assignments[step.id]?.target ?? step.target;
+      const side = target === "cloud" ? step.estimate.cloud : step.estimate.local;
+      if (target === "cloud") cloudTokens += side.totalTokens;
+      else localTokens += side.totalTokens;
+      costUsd += side.costUsd;
+    }
+    return {
+      cloudTokens,
+      localTokens,
+      costUsd,
+      cloudTokensSavedPct: savedPercent(plan.estimate.fullCloudTokens, cloudTokens),
+      costSavedPct: savedPercent(plan.estimate.fullCloudCostUsd, costUsd),
+      fullCloudTokens: plan.estimate.fullCloudTokens,
+      fullCloudCostUsd: plan.estimate.fullCloudCostUsd,
+    };
+  }, [plan, assignments]);
+
+  async function run(mode: RouteMode, selected?: Record<string, StepAssignment>) {
     setBusy(mode);
     setError(null);
     setLiveSteps([]);
     setResult(null);
-    await preview(mode);
+    let stepAssignments = selected;
     try {
+      if (mode === "hybrid" && autoRunDefaults && !stepAssignments) {
+        const nextPlan = await preview("hybrid");
+        if (nextPlan) stepAssignments = seedAssignments(nextPlan);
+      } else if (!stepAssignments) {
+        await preview(mode);
+      }
       const response = await fetch("/api/route/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode, prompt, context, presetId }),
+        body: JSON.stringify({ mode, prompt, context, presetId, stepAssignments }),
       });
       if (!response.ok || !response.body) {
         const payload = await response.json().catch(() => ({ error: "Run failed" }));
@@ -282,8 +405,15 @@ export function SplitRouteApp() {
               />
             </label>
             <div className="actions">
-              <button className="run hybrid" disabled={Boolean(busy)} onClick={() => run("hybrid")}>
-                {busy === "hybrid" ? "Running hybrid…" : "Run Hybrid (Discounted)"}
+              <button className="run hybrid" disabled={Boolean(busy)} onClick={() => planTasks()}>
+                {busy === "plan" ? "Planning…" : "Plan Tasks"}
+              </button>
+              <button
+                className="run hybrid"
+                disabled={Boolean(busy) || !plan}
+                onClick={() => run("hybrid", assignments)}
+              >
+                {busy === "hybrid" ? "Running selected plan…" : "Run Selected Plan"}
               </button>
               <button className="run cloud" disabled={Boolean(busy)} onClick={() => run("cloud")}>
                 {busy === "cloud" ? "Running full cloud…" : "Run Full Cloud"}
@@ -292,23 +422,119 @@ export function SplitRouteApp() {
                 {busy === "local" ? "Running local…" : "Run Local Only"}
               </button>
             </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={autoRunDefaults}
+                onChange={(event) => toggleAutoRun(event.target.checked)}
+              />
+              Auto-run with my type defaults
+            </label>
             {error && <p className="error">{error}</p>}
-            {plan && (
+            <details className="defaults">
+              <summary>Task-type defaults</summary>
+              <div className="default-grid">
+                {TASK_TYPES.map((taskType) => (
+                  <label key={taskType}>
+                    {taskType}
+                    <select
+                      value={typeDefaults[taskType]}
+                      onChange={(event) => updateDefault(taskType, event.target.value as StepTarget)}
+                    >
+                      <option value="local">Local (Ollama)</option>
+                      <option value="cloud">Cloud</option>
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </details>
+            {plan && liveEstimate && (
               <div className="split">
-                <h3>Proposed split</h3>
+                <h3>Plan and assign</h3>
                 <p className="muted small">
                   {plan.summary} Classifier: {plan.classification.complexity} ({plan.classification.score}
-                  /100).
+                  /100). Toggle each sub-task, then run the exact assignments.
                 </p>
-                {plan.steps.map((step) => (
-                  <div className="step" key={step.id}>
-                    <div className={`badge ${step.target}`}>{step.target === "local" ? "LOCAL" : "CLOUD"}</div>
-                    <div>
-                      <strong>{step.title}</strong>
-                      <p>{step.rationale}</p>
-                    </div>
+                <div className="ledger">
+                  <div className="metric">
+                    <span>Estimated cloud tokens</span>
+                    <strong>{formatTokens(liveEstimate.cloudTokens)}</strong>
                   </div>
-                ))}
+                  <div className="metric">
+                    <span>Estimated local tokens</span>
+                    <strong>{formatTokens(liveEstimate.localTokens)}</strong>
+                  </div>
+                  <div className="metric">
+                    <span>Estimated cost</span>
+                    <strong>{formatUsd(liveEstimate.costUsd)}</strong>
+                  </div>
+                  <div className="metric">
+                    <span>Savings vs full cloud</span>
+                    <strong>
+                      {liveEstimate.cloudTokensSavedPct}% tokens · {liveEstimate.costSavedPct}% cost
+                    </strong>
+                  </div>
+                </div>
+                {plan.steps.map((step) => {
+                  const assignment = assignments[step.id] ?? { target: step.target };
+                  const side = assignment.target === "cloud" ? step.estimate.cloud : step.estimate.local;
+                  return (
+                    <div className="step assign" key={step.id}>
+                      <div className={`badge ${assignment.target}`}>
+                        {assignment.target === "local" ? "LOCAL" : "CLOUD"}
+                      </div>
+                      <div>
+                        <strong>{step.title}</strong>
+                        <p>{step.description}</p>
+                        <p className="muted small">
+                          <span className="type">{step.taskType}</span> · {step.complexity} · ~
+                          {formatTokens(side.totalTokens)} tokens · {formatUsd(side.costUsd)}
+                        </p>
+                        <div className="assign-row">
+                          <label>
+                            Run on
+                            <select
+                              aria-label={`Route ${step.title}`}
+                              value={assignment.target}
+                              onChange={(event) =>
+                                assignStep(step.id, { target: event.target.value as StepTarget })
+                              }
+                            >
+                              <option value="local">Local (Ollama)</option>
+                              <option value="cloud">Cloud</option>
+                            </select>
+                          </label>
+                          {assignment.target === "cloud" && plan.cloudProviders.length > 1 && (
+                            <label>
+                              Provider
+                              <select
+                                aria-label={`Provider for ${step.title}`}
+                                value={assignment.provider ?? plan.cloudProviders[0]?.provider ?? ""}
+                                onChange={(event) => {
+                                  const chosen = plan.cloudProviders.find(
+                                    (item) => item.provider === event.target.value,
+                                  );
+                                  assignStep(step.id, {
+                                    target: "cloud",
+                                    provider: chosen?.provider,
+                                    model: chosen?.model,
+                                  });
+                                }}
+                              >
+                                {plan.cloudProviders.map((item) => (
+                                  <option key={item.id} value={item.provider}>
+                                    {item.provider} · {item.model}
+                                    {item.simulated ? " (demo)" : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

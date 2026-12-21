@@ -48,40 +48,62 @@ export function configuredCloudProvider(): CloudProviderName | null {
   return order.find((provider) => providerKey(provider)) ?? null;
 }
 
-export function cloudConfig(): CloudConfig | null {
-  const provider = configuredCloudProvider();
-  if (!provider) return null;
+export function cloudConfigFor(provider: CloudProviderName): CloudConfig | null {
   const apiKey = providerKey(provider);
+  if (!apiKey) return null;
+  return cloudConfigFrom(provider, apiKey);
+}
+
+export function defaultCloudModel(provider: CloudProviderName): string {
+  switch (provider) {
+    case "openai":
+      return process.env.OPENAI_MODEL || "gpt-6.3-astra";
+    case "anthropic":
+      return process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
+    case "xai":
+      return process.env.XAI_MODEL || "grok-4.7";
+    case "openrouter":
+      return process.env.OPENROUTER_MODEL || "openai/gpt-6.2-sol";
+  }
+}
+
+function cloudConfigFrom(provider: CloudProviderName, apiKey: string): CloudConfig {
   switch (provider) {
     case "openai":
       return {
         provider,
         apiKey,
-        model: process.env.OPENAI_MODEL || "gpt-6.3-astra",
+        model: defaultCloudModel(provider),
         baseUrl: trimSlash(process.env.OPENAI_BASE_URL || "https://api.openai.com/v1"),
       };
     case "anthropic":
       return {
         provider,
         apiKey,
-        model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
+        model: defaultCloudModel(provider),
         baseUrl: "https://api.anthropic.com/v1",
       };
     case "xai":
       return {
         provider,
         apiKey,
-        model: process.env.XAI_MODEL || "grok-4.7",
+        model: defaultCloudModel(provider),
         baseUrl: trimSlash(process.env.XAI_BASE_URL || "https://api.x.ai/v1"),
       };
     case "openrouter":
       return {
         provider,
         apiKey,
-        model: process.env.OPENROUTER_MODEL || "openai/gpt-6.2-sol",
+        model: defaultCloudModel(provider),
         baseUrl: trimSlash(process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1"),
       };
   }
+}
+
+export function cloudConfig(): CloudConfig | null {
+  const provider = configuredCloudProvider();
+  if (!provider) return null;
+  return cloudConfigFor(provider);
 }
 
 export function demoFallbackEnabled(): boolean {

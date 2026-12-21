@@ -1,6 +1,32 @@
 import { classifyQuery } from "./classifier";
 import { LIMITS } from "./limits";
-import type { PlannedStep, RouteMode, RoutePlan, StepKind, StepTarget } from "./types";
+import type {
+  Classification,
+  PlannedStep,
+  RouteMode,
+  RoutePlan,
+  StepKind,
+  StepTarget,
+  TaskType,
+} from "./types";
+
+const EMPTY_ESTIMATE = { inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0 };
+
+function taskTypeFor(kind: StepKind, classification: Classification, prompt: string): TaskType {
+  if (kind === "compress") return "summarization";
+  if (kind === "extract") return "extraction";
+  if (kind === "format") return "formatting";
+  if (/\b(refactor|function|typescript|javascript|code|bug|implement)\b/i.test(prompt)) return "coding";
+  if (classification.lightIntents.includes("classify")) return "classification";
+  if (kind === "reason" && classification.heavyIntents.includes("synthesize")) return "synthesis";
+  if (kind === "full" || kind === "reason") return "reasoning";
+  if (classification.lightIntents.includes("summarize")) return "summarization";
+  if (classification.lightIntents.includes("extract")) return "extraction";
+  if (classification.lightIntents.includes("format") || classification.lightIntents.includes("rewrite")) {
+    return "formatting";
+  }
+  return "summarization";
+}
 
 function step(
   index: number,
@@ -9,15 +35,22 @@ function step(
   target: StepTarget,
   instruction: string,
   rationale: string,
+  classification: Classification,
+  prompt: string,
 ): PlannedStep {
   return {
     id: `step-${index + 1}`,
     index,
     title,
     kind,
+    taskType: taskTypeFor(kind, classification, prompt),
+    description: instruction,
     target,
+    suggestedTarget: target,
     instruction,
     rationale,
+    complexity: classification.complexity,
+    estimate: { local: EMPTY_ESTIMATE, cloud: EMPTY_ESTIMATE },
   };
 }
 
@@ -30,10 +63,18 @@ function wantsFormattedOutput(prompt: string): boolean {
 function hybridSteps(prompt: string, context: string): PlannedStep[] {
   const classification = classifyQuery(prompt, context);
   const steps: PlannedStep[] = [];
+  const make = (
+    index: number,
+    title: string,
+    kind: StepKind,
+    target: StepTarget,
+    instruction: string,
+    rationale: string,
+  ) => step(index, title, kind, target, instruction, rationale, classification, prompt);
 
   if (classification.complexity === "light") {
     steps.push(
-      step(
+      make(
         0,
         "Answer on the local device",
         "answer",
@@ -47,7 +88,7 @@ function hybridSteps(prompt: string, context: string): PlannedStep[] {
 
   if (classification.complexity === "heavy" && !classification.hasDocument) {
     steps.push(
-      step(
+      make(
         0,
         "Frontier reasoning",
         "reason",
@@ -62,7 +103,7 @@ function hybridSteps(prompt: string, context: string): PlannedStep[] {
   let index = 0;
   if (classification.hasDocument || context.trim().length > 0) {
     steps.push(
-      step(
+      make(
         index,
         "Compress source material",
         "compress",
@@ -80,7 +121,7 @@ function hybridSteps(prompt: string, context: string): PlannedStep[] {
     classification.hasDocument
   ) {
     steps.push(
-      step(
+      make(
         index,
         "Extract structured facts",
         "extract",
@@ -93,7 +134,7 @@ function hybridSteps(prompt: string, context: string): PlannedStep[] {
   }
 
   steps.push(
-    step(
+    make(
       index,
       "Frontier reasoning and synthesis",
       "reason",
@@ -106,7 +147,7 @@ function hybridSteps(prompt: string, context: string): PlannedStep[] {
 
   if (wantsFormattedOutput(prompt) || classification.lightIntents.includes("format")) {
     steps.push(
-      step(
+      make(
         index,
         "Format the deliverable",
         "format",
@@ -140,8 +181,20 @@ export function planRoute(
           "cloud",
           "Answer the user request in full, using all provided context.",
           "Baseline path: no local offload.",
+          classification,
+          prompt,
         ),
       ],
+      estimate: {
+        cloudTokens: 0,
+        localTokens: 0,
+        costUsd: 0,
+        fullCloudTokens: 0,
+        fullCloudCostUsd: 0,
+        cloudTokensSavedPct: 0,
+        costSavedPct: 0,
+      },
+      cloudProviders: [],
     };
   }
 
@@ -176,5 +229,20 @@ export function planRoute(
     throw new Error(`Route plan must contain between 1 and ${LIMITS.maxSteps} steps`);
   }
 
-  return { mode, classification, steps, summary };
+  return {
+    mode,
+    classification,
+    steps,
+    summary,
+    estimate: {
+      cloudTokens: 0,
+      localTokens: 0,
+      costUsd: 0,
+      fullCloudTokens: 0,
+      fullCloudCostUsd: 0,
+      cloudTokensSavedPct: 0,
+      costSavedPct: 0,
+    },
+    cloudProviders: [],
+  };
 }

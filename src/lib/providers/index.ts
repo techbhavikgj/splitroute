@@ -1,4 +1,11 @@
-import { cloudConfig, demoFallbackEnabled, localConfig } from "../config";
+import {
+  cloudConfig,
+  cloudConfigFor,
+  demoFallbackEnabled,
+  localConfig,
+  type CloudProviderName,
+} from "../config";
+import { listCloudProviders } from "../assignments";
 import { applyPriceOverrides, priceForModel } from "../pricing";
 import type { RuntimeStatus } from "../types";
 import { anthropicComplete, anthropicStream } from "./anthropic";
@@ -41,19 +48,29 @@ export async function getRuntimeStatus(): Promise<RuntimeStatus> {
       simulated: !cloud,
       provider: cloud?.provider ?? "demo",
       model: cloud?.model ?? "demo-frontier",
-      price: cloudPrice,
-    },
-  };
+    price: cloudPrice,
+  },
+  cloudProviders: listCloudProviders(),
+};
+}
+
+function selectedCloud(input: CompletionInput) {
+  const requested = input.provider;
+  if (requested && requested !== "demo" && requested !== "local") {
+    return cloudConfigFor(requested as CloudProviderName);
+  }
+  return cloudConfig();
 }
 
 async function completeLocal(input: CompletionInput): Promise<CompletionOutput> {
   const local = localConfig();
+  const model = input.model || local.model;
   if (await localAvailable()) {
     try {
       return await openAiCompatComplete(input, {
         baseUrl: local.baseUrl,
         apiKey: local.apiKey,
-        model: local.model,
+        model,
         provider: "local",
       });
     } catch (error) {
@@ -62,20 +79,22 @@ async function completeLocal(input: CompletionInput): Promise<CompletionOutput> 
   } else if (!demoFallbackEnabled()) {
     throw new Error("Local model endpoint is unavailable");
   }
-  return demoComplete({ ...input, target: "local" });
+  const demo = await demoComplete({ ...input, target: "local" });
+  return { ...demo, model: input.model || demo.model };
 }
 
 async function completeCloud(input: CompletionInput): Promise<CompletionOutput> {
-  const cloud = cloudConfig();
+  const cloud = selectedCloud(input);
   if (cloud) {
     try {
+      const model = input.model || cloud.model;
       if (cloud.provider === "anthropic") {
-        return await anthropicComplete(input, { apiKey: cloud.apiKey, model: cloud.model });
+        return await anthropicComplete(input, { apiKey: cloud.apiKey, model });
       }
       return await openAiCompatComplete(input, {
         baseUrl: cloud.baseUrl,
         apiKey: cloud.apiKey,
-        model: cloud.model,
+        model,
         provider: cloud.provider,
       });
     } catch (error) {
@@ -84,7 +103,8 @@ async function completeCloud(input: CompletionInput): Promise<CompletionOutput> 
   } else if (!demoFallbackEnabled()) {
     throw new Error("No cloud API key is configured");
   }
-  return demoComplete({ ...input, target: "cloud" });
+  const demo = await demoComplete({ ...input, target: "cloud" });
+  return { ...demo, model: input.model || demo.model, provider: input.provider || demo.provider };
 }
 
 async function streamLocal(input: CompletionInput): Promise<AsyncGenerator<StreamEvent>> {

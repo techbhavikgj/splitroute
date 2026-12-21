@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   RouteMode,
   RouteRequest,
+  StepAssignment,
   ToolCall,
   ToolChoice,
   ToolDefinition,
@@ -247,11 +248,50 @@ export function messagesToPrompt(messages: ChatMessage[]): { prompt: string; con
   return { prompt, context };
 }
 
+const ASSIGNMENT_PROVIDERS = new Set(["openai", "anthropic", "xai", "openrouter", "demo", "local"]);
+
+export function readStepAssignments(value: unknown): Record<string, StepAssignment> | undefined {
+  if (value == null) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new RequestError("stepAssignments must be an object");
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 6) throw new RequestError("stepAssignments must contain at most 6 steps");
+  const assignments: Record<string, StepAssignment> = {};
+  for (const [id, raw] of entries) {
+    if (!/^step-[1-6]$/.test(id)) throw new RequestError(`Invalid step id: ${id}`);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      throw new RequestError(`Invalid assignment for ${id}`);
+    }
+    const item = raw as { target?: unknown; provider?: unknown; model?: unknown };
+    if (item.target !== "local" && item.target !== "cloud") {
+      throw new RequestError(`Assignment target for ${id} must be local or cloud`);
+    }
+    if (item.provider != null) {
+      if (typeof item.provider !== "string" || !ASSIGNMENT_PROVIDERS.has(item.provider)) {
+        throw new RequestError(`Assignment provider for ${id} is invalid`);
+      }
+    }
+    if (item.model != null) {
+      if (typeof item.model !== "string" || item.model.length === 0 || item.model.length > 80) {
+        throw new RequestError(`Assignment model for ${id} is invalid`);
+      }
+    }
+    assignments[id] = {
+      target: item.target,
+      provider: typeof item.provider === "string" ? item.provider : undefined,
+      model: typeof item.model === "string" ? item.model : undefined,
+    };
+  }
+  return assignments;
+}
+
 export function parseRouteRequest(body: unknown): Required<Pick<RouteRequest, "prompt">> & {
   mode: RouteMode;
   context: string;
   presetId?: string;
   maxTokens?: number;
+  stepAssignments?: Record<string, StepAssignment>;
 } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new RequestError("JSON body required");
@@ -272,6 +312,7 @@ export function parseRouteRequest(body: unknown): Required<Pick<RouteRequest, "p
     context,
     presetId: typeof input.presetId === "string" ? input.presetId.slice(0, 80) : undefined,
     maxTokens: parseMaxTokens(input.max_tokens ?? input.maxTokens),
+    stepAssignments: readStepAssignments(input.stepAssignments ?? input.stepOverrides),
   };
 }
 

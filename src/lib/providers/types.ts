@@ -8,6 +8,8 @@ export interface CompletionInput {
   tools?: ToolDefinition[];
   toolChoice?: ToolChoice;
   parallelToolCalls?: boolean;
+  provider?: string;
+  model?: string;
 }
 
 export interface CompletionOutput {

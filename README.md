@@ -1,3 +1,93 @@
-# New repo
+# SplitRoute
 
-This repo was created by a Cursor cloud agent.
+SplitRoute is an open-source hybrid local + cloud AI router. You choose whether a query runs entirely on a frontier cloud model, entirely on your own hardware, or is split so routine sub-tasks stay local and only heavy reasoning spends cloud tokens.
+
+The app ships with a demo engine, so the web UI, proxy, and benchmark suite work with no API keys and no Ollama install.
+
+## What it does
+
+- **Hybrid mode.** Classifies the query, splits multi-step work, runs light steps (summarize, extract, format, rewrite, simple Q&A) on the local model, and sends reasoning or synthesis to the cloud model.
+- **Full Cloud mode.** Sends the whole query and context to the frontier model. This is the cost and token baseline.
+- **Local Only mode.** Runs every step on the local model and spends zero cloud tokens.
+- **Token ledger.** Records input/output tokens, local vs cloud split, dollar cost, cloud tokens saved, and latency for each request and sub-step.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://127.0.0.1:43123](http://127.0.0.1:43123).
+
+```bash
+npm test
+npm run build
+```
+
+## Connect real models
+
+Copy `.env.example` to `.env.local`.
+
+Local model, using Ollama or any OpenAI-compatible server:
+
+```bash
+ollama pull llama3.2
+ollama serve
+```
+
+```bash
+LOCAL_BASE_URL=http://127.0.0.1:11434/v1
+LOCAL_MODEL=llama3.2
+```
+
+Cloud frontier model — set one key:
+
+```bash
+OPENAI_API_KEY=...
+# or ANTHROPIC_API_KEY, XAI_API_KEY, OPENROUTER_API_KEY
+CLOUD_PROVIDER=auto
+```
+
+If a configured provider is missing, SplitRoute falls back to the demo engine unless `DEMO_FALLBACK=0`.
+
+List prices used for the ledger are in `src/lib/pricing.ts`. Override them with `CLOUD_INPUT_PRICE_PER_MILLION` and `CLOUD_OUTPUT_PRICE_PER_MILLION`. Local tokens are priced at $0.
+
+## OpenAI-compatible proxy
+
+```ts
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  apiKey: "unused",
+  baseURL: "http://127.0.0.1:43123/v1",
+});
+
+const response = await client.chat.completions.create({
+  model: "hybrid-router", // or "full-cloud" or "local-only"
+  messages: [{ role: "user", content: "Summarize these logs and find the root cause." }],
+});
+```
+
+`GET /v1/models` lists the three router models.
+
+## Trace API
+
+`POST /api/route` returns the answer plus the step-by-step plan, per-step token usage, and the savings ledger.
+
+```bash
+curl http://127.0.0.1:43123/api/route \
+  -H "content-type: application/json" \
+  -d '{"mode":"hybrid","prompt":"Rewrite this email","context":"Please send the checklist by Friday."}'
+```
+
+Other endpoints:
+
+- `POST /api/plan` — preview the split without running models
+- `POST /api/route/stream` — server-sent events for the live trace
+- `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite
+- `GET /api/status` — whether local and cloud providers are live or simulated
+
+## License
+
+MIT

@@ -1,0 +1,27 @@
+{
+  "name": "splitroute",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hybrid local + cloud AI router that splits routine work onto a local model and sends heavy reasoning to a frontier cloud model.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 43123",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 43123",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "^15.5.31",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

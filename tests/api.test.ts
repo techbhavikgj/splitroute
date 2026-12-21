@@ -78,6 +78,34 @@ describe("API endpoints", () => {
     expect(payload.splitroute.mode).toBe("hybrid");
   });
 
+  it("rejects paid routes when no verified viewer is present", async () => {
+    const previous = process.env.CURSOR_APP_ID;
+    process.env.CURSOR_APP_ID = "app_test";
+    try {
+      const chat = await chatPost(
+        jsonRequest("http://localhost/v1/chat/completions", {
+          model: "hybrid-router",
+          messages: [{ role: "user", content: "What is a token?" }],
+        }),
+      );
+      const route = await routePost(
+        jsonRequest("http://localhost/api/route", {
+          mode: "hybrid",
+          prompt: "What is a token?",
+        }),
+      );
+      const benchmark = await benchmarkPost(
+        new Request("http://localhost/api/benchmark", { method: "POST" }),
+      );
+      expect(chat.status).toBe(401);
+      expect(route.status).toBe(401);
+      expect(benchmark.status).toBe(401);
+    } finally {
+      if (previous == null) delete process.env.CURSOR_APP_ID;
+      else process.env.CURSOR_APP_ID = previous;
+    }
+  });
+
   it("lists router models", async () => {
     const response = modelsGet(new Request("http://localhost/v1/models"));
     const payload = await response.json();

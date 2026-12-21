@@ -10,6 +10,7 @@ import {
   readMessages,
   RequestError,
 } from "@/lib/validate";
+import { requireViewer } from "@/lib/viewer";
 
 export const runtime = "nodejs";
 
@@ -20,6 +21,8 @@ export function OPTIONS(request: Request) {
 export async function POST(request: Request) {
   const limited = guard(request);
   if (limited) return limited;
+  const denied = await requireViewer(request);
+  if (denied) return denied;
   const work = beginWork(request);
   if (work instanceof Response) return work;
   try {
@@ -99,13 +102,15 @@ export async function POST(request: Request) {
       return new Response(stream, {
         headers: {
           "content-type": "text/event-stream; charset=utf-8",
-          "cache-control": "no-cache",
+          "cache-control": "private, no-store",
           ...corsHeaders(request),
         },
       });
     }
 
-    return json(request, payload);
+    const response = json(request, payload);
+    response.headers.set("cache-control", "private, no-store");
+    return response;
   } catch (error) {
     return errorResponse(request, error);
   } finally {

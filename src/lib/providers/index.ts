@@ -4,6 +4,8 @@ import type { RuntimeStatus } from "../types";
 import { anthropicComplete } from "./anthropic";
 import { demoComplete } from "./demo";
 import { openAiCompatComplete, probeOpenAiCompat } from "./openai-compat";
+import { canSpendPaidCall, recordPaidCall, type PaidBudget } from "../paid-budget";
+import { RequestError } from "../validate";
 import type { CompletionInput, CompletionOutput } from "./types";
 
 let localProbe: { at: number; ok: boolean } | null = null;
@@ -85,7 +87,19 @@ async function completeCloud(input: CompletionInput): Promise<CompletionOutput> 
   return demoComplete({ ...input, target: "cloud" });
 }
 
-export async function completeStep(input: CompletionInput): Promise<CompletionOutput> {
-  if (input.target === "local") return completeLocal(input);
-  return completeCloud(input);
+export async function completeStep(
+  input: CompletionInput,
+  budget?: PaidBudget,
+): Promise<CompletionOutput> {
+  if (input.simulate) return demoComplete(input);
+  const countsTowardBudget = Boolean(budget && input.target === "cloud");
+  if (countsTowardBudget && budget && !canSpendPaidCall(budget)) {
+    budget.exhausted = true;
+    throw new RequestError("Live benchmark paid-call cap reached", 429);
+  }
+  const result = input.target === "local" ? await completeLocal(input) : await completeCloud(input);
+  if (budget && input.target === "cloud" && (!result.simulated || budget.countSimulated)) {
+    recordPaidCall(budget, result.usage.totalTokens);
+  }
+  return result;
 }

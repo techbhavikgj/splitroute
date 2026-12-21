@@ -13,6 +13,7 @@ export interface RateLimitResult {
 const windows = new Map<string, WindowState>();
 let globalWindow: WindowState = { count: 0, resetAt: 0 };
 let inFlight = 0;
+let benchmarkLocked = false;
 
 const IP_PATTERN =
   /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-fA-F:]+)$/;
@@ -112,8 +113,20 @@ export function acquireWorkSlot(): (() => void) | null {
   };
 }
 
+export function acquireBenchmarkLock(): (() => void) | null {
+  if (benchmarkLocked) return null;
+  benchmarkLocked = true;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    benchmarkLocked = false;
+  };
+}
+
 export function resetRateLimitForTests(): void {
   windows.clear();
   globalWindow = { count: 0, resetAt: 0 };
   inFlight = 0;
+  benchmarkLocked = false;
 }

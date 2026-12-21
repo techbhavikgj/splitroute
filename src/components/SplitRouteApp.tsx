@@ -13,6 +13,11 @@ interface StatusPayload extends RuntimeStatus {
 
 interface BenchmarkReport {
   demoMode: boolean;
+  engine: "demo" | "live";
+  paidCalls: number;
+  capReached: boolean;
+  capMessage: string | null;
+  liveAvailable: boolean;
   rows: {
     id: string;
     title: string;
@@ -169,11 +174,21 @@ export function SplitRouteApp() {
     }
   }
 
-  async function runBenchmark() {
+  async function runBenchmark(live = false) {
+    if (live) {
+      const confirmed = window.confirm(
+        "Run a capped live benchmark? This uses real provider keys, at most 2 tasks and 6 paid cloud calls.",
+      );
+      if (!confirmed) return;
+    }
     setBusy("benchmark");
     setError(null);
     try {
-      const response = await fetch("/api/benchmark", { method: "POST" });
+      const response = await fetch("/api/benchmark", {
+        method: "POST",
+        headers: live ? { "content-type": "application/json" } : undefined,
+        body: live ? JSON.stringify({ live: true, confirm: "run-live-benchmark" }) : undefined,
+      });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Benchmark failed");
       setBenchmark(payload as BenchmarkReport);
@@ -366,17 +381,27 @@ export function SplitRouteApp() {
         <section className="panel">
           <h2>Benchmark comparison</h2>
           <p className="muted small">
-            Runs the built-in suite twice: once in Hybrid mode and once in Full Cloud. The table
-            compares cloud tokens, cost, and latency.
+            The default suite runs on the built-in demo engine and makes no paid model calls. It
+            compares Hybrid and Full Cloud on cloud tokens, cost, and latency.
           </p>
           <div className="actions">
             <button className="run hybrid" disabled={Boolean(busy)} onClick={() => runBenchmark()}>
               {busy === "benchmark" ? "Running suite…" : "Run benchmark suite"}
             </button>
+            {status?.cloud.available && (
+              <button className="run cloud" disabled={Boolean(busy)} onClick={() => runBenchmark(true)}>
+                Run capped live benchmark
+              </button>
+            )}
           </div>
           {error && <p className="error">{error}</p>}
+          {benchmark?.capMessage && <p className="banner">{benchmark.capMessage}</p>}
           {benchmark && (
             <>
+              <p className="muted small">
+                Engine: {benchmark.engine === "live" ? "live providers" : "demo, 0 paid calls"}.
+                Paid cloud calls: {benchmark.paidCalls}.
+              </p>
               <div className="ledger">
                 <div className="metric">
                   <span>Cloud tokens saved</span>

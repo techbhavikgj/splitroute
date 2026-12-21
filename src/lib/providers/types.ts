@@ -4,6 +4,7 @@ export interface CompletionInput {
   messages: ChatMessage[];
   target: "local" | "cloud";
   maxTokens?: number;
+  simulate?: boolean;
 }
 
 export interface CompletionOutput {

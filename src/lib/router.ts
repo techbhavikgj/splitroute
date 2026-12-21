@@ -17,6 +17,8 @@ import type {
 export interface ExecuteOptions {
   onPlan?: (plan: RouteResult["plan"]) => void;
   onStep?: (step: StepTrace) => void;
+  simulate?: boolean;
+  budget?: import("./paid-budget").PaidBudget;
 }
 
 function compactBrief(notes: string, maxChars = 1400): string {
@@ -165,11 +167,15 @@ export async function executeRoute(
     ];
     const fallbackTokens = step.target === "cloud" ? 1400 : 900;
     const completion = await withTimeout(
-      completeStep({
-        messages,
-        target: step.target,
-        maxTokens: clampMaxTokens(input.maxTokens, fallbackTokens),
-      }),
+      completeStep(
+        {
+          messages,
+          target: step.target,
+          maxTokens: clampMaxTokens(input.maxTokens, fallbackTokens),
+          simulate: options.simulate,
+        },
+        options.budget,
+      ),
       Math.min(LIMITS.stepTimeoutMs, remaining),
       "Step",
     );

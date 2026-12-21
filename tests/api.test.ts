@@ -154,5 +154,7 @@ describe("API endpoints", () => {
     const report = await response.json();
     expect(report.rows.length).toBeGreaterThan(3);
     expect(report.totals.cloudTokensSavedPct).toBeGreaterThan(0);
+    expect(report.engine).toBe("demo");
+    expect(report.paidCalls).toBe(0);
   });
 });

@@ -13,6 +13,10 @@ export const LIMITS = {
   clientRateWindowMs: 60_000,
   globalRateLimit: 180,
   globalConcurrency: 6,
+  benchmarkRateLimit: 2,
+  benchmarkLiveMaxTasks: 2,
+  benchmarkLiveMaxPaidCalls: 6,
+  benchmarkLiveMaxCloudTokens: 12_000,
 } as const;
 
 export function clampMaxTokens(value: number | undefined, fallback: number): number {

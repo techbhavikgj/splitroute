@@ -85,7 +85,7 @@ Other endpoints:
 
 - `POST /api/plan` — preview the split without running models
 - `POST /api/route/stream` — server-sent events for the live trace
-- `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite
+- `POST /api/benchmark` — Hybrid vs Full Cloud across the built-in suite. The default run uses the demo engine and makes no paid calls. A live run requires `{"live":true,"confirm":"run-live-benchmark"}` and is capped at 2 tasks, 6 paid cloud calls, and 12,000 cloud tokens.
 - `GET /api/status` — whether local and cloud providers are live or simulated
 
 ## Request limits

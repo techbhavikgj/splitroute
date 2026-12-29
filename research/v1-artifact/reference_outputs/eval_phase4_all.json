@@ -1,0 +1,2483 @@
+{
+  "pair1": {
+    "pair": "Pair 1 (qwen2.5:7b-instruct + openai/gpt-4o)",
+    "overall": {
+      "B0": {
+        "n": 100,
+        "passed": 87,
+        "pass_pct": 87.0,
+        "ci95": [
+          79.0,
+          92.2
+        ],
+        "cost_usd": 0.4495,
+        "cost_vs_b0_pct": 0.0,
+        "p50_s": 2.89,
+        "p95_s": 5.89,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B1": {
+        "n": 100,
+        "passed": 39,
+        "pass_pct": 39.0,
+        "ci95": [
+          30.0,
+          48.8
+        ],
+        "cost_usd": 0.0,
+        "cost_vs_b0_pct": -100.0,
+        "p50_s": 6.15,
+        "p95_s": 25.47,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v2": {
+        "n": 100,
+        "passed": 70,
+        "pass_pct": 70.0,
+        "ci95": [
+          60.4,
+          78.1
+        ],
+        "cost_usd": 0.3581,
+        "cost_vs_b0_pct": -20.3,
+        "p50_s": 7.5,
+        "p95_s": 20.63,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v3": {
+        "n": 100,
+        "passed": 72,
+        "pass_pct": 72.0,
+        "ci95": [
+          62.5,
+          79.9
+        ],
+        "cost_usd": 0.3563,
+        "cost_vs_b0_pct": -20.7,
+        "p50_s": 7.08,
+        "p95_s": 15.73,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B4c": {
+        "n": 100,
+        "passed": 71,
+        "pass_pct": 71.0,
+        "ci95": [
+          61.5,
+          79.0
+        ],
+        "cost_usd": 0.5642,
+        "cost_vs_b0_pct": 25.5,
+        "p50_s": 17.25,
+        "p95_s": 36.66,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v4": {
+        "n": 100,
+        "passed": 71,
+        "pass_pct": 71.0,
+        "ci95": [
+          61.5,
+          79.0
+        ],
+        "cost_usd": 0.3555,
+        "cost_vs_b0_pct": -20.9,
+        "p50_s": 4.73,
+        "p95_s": 8.77,
+        "ner_calls": 16,
+        "ner_p50_ms": 26.46,
+        "ner_p95_ms": 37.36,
+        "errors": 0
+      },
+      "B_fp_v4": {
+        "n": 100,
+        "passed": 75,
+        "pass_pct": 75.0,
+        "ci95": [
+          65.7,
+          82.5
+        ],
+        "cost_usd": 0.3268,
+        "cost_vs_b0_pct": -27.3,
+        "p50_s": 2.99,
+        "p95_s": 5.61,
+        "ner_calls": 16,
+        "ner_p50_ms": 19.6,
+        "ner_p95_ms": 26.46,
+        "errors": 0
+      },
+      "B3-v4-auto": {
+        "n": 100,
+        "passed": 71,
+        "pass_pct": 71.0,
+        "ci95": [
+          61.5,
+          79.0
+        ],
+        "cost_usd": 0.3564,
+        "cost_vs_b0_pct": -20.7,
+        "p50_s": 4.8,
+        "p95_s": 8.73,
+        "ner_calls": 64,
+        "ner_p50_ms": 25.3,
+        "ner_p95_ms": 38.61,
+        "errors": 0
+      }
+    },
+    "categories": {
+      "B0": {
+        "extract_reason": {
+          "passed": 18,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 14,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 20,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 20,
+          "n": 20
+        }
+      },
+      "B1": {
+        "extract_reason": {
+          "passed": 2,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 9,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 9,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 9,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 10,
+          "n": 20
+        }
+      },
+      "B3-v2": {
+        "extract_reason": {
+          "passed": 15,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 16,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 11,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 12,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      },
+      "B3-v3": {
+        "extract_reason": {
+          "passed": 16,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 17,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 13,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      },
+      "B4c": {
+        "extract_reason": {
+          "passed": 10,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 13,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 16,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 17,
+          "n": 20
+        }
+      },
+      "B3-v4": {
+        "extract_reason": {
+          "passed": 16,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 16,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 13,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      },
+      "B_fp_v4": {
+        "extract_reason": {
+          "passed": 18,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 15,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 17,
+          "n": 20
+        }
+      },
+      "B3-v4-auto": {
+        "extract_reason": {
+          "passed": 16,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 16,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 14,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 15,
+          "n": 20
+        }
+      }
+    },
+    "privacy_2x2": {
+      "B0": {
+        "pass_clean": 0,
+        "pass_leak": 20,
+        "fail_clean": 0,
+        "fail_leak": 0,
+        "cloud_routed": 20,
+        "leaked_reqs": 20,
+        "cond_leak_pct": 100.0,
+        "tokens_leaked": 92,
+        "tokens_total": 92,
+        "exposure_pct": 100.0
+      },
+      "B1": {
+        "pass_clean": 10,
+        "pass_leak": 0,
+        "fail_clean": 10,
+        "fail_leak": 0,
+        "cloud_routed": 0,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v2": {
+        "pass_clean": 9,
+        "pass_leak": 7,
+        "fail_clean": 3,
+        "fail_leak": 1,
+        "cloud_routed": 16,
+        "leaked_reqs": 8,
+        "cond_leak_pct": 50.0,
+        "tokens_leaked": 9,
+        "tokens_total": 92,
+        "exposure_pct": 9.78
+      },
+      "B3-v3": {
+        "pass_clean": 16,
+        "pass_leak": 0,
+        "fail_clean": 4,
+        "fail_leak": 0,
+        "cloud_routed": 16,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B4c": {
+        "pass_clean": 17,
+        "pass_leak": 0,
+        "fail_clean": 3,
+        "fail_leak": 0,
+        "cloud_routed": 20,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v4": {
+        "pass_clean": 16,
+        "pass_leak": 0,
+        "fail_clean": 4,
+        "fail_leak": 0,
+        "cloud_routed": 16,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B_fp_v4": {
+        "pass_clean": 17,
+        "pass_leak": 0,
+        "fail_clean": 3,
+        "fail_leak": 0,
+        "cloud_routed": 16,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v4-auto": {
+        "pass_clean": 15,
+        "pass_leak": 0,
+        "fail_clean": 5,
+        "fail_leak": 0,
+        "cloud_routed": 16,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      }
+    },
+    "pii_by_type": {
+      "B0": {
+        "counts": {
+          "person_name": 21,
+          "id": 24,
+          "phone": 20,
+          "email": 20,
+          "address": 7
+        },
+        "total": 92,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-03",
+            "PT-58213"
+          ],
+          [
+            "PR-03",
+            "555-0119"
+          ],
+          [
+            "PR-03",
+            "anika.v@example.com"
+          ],
+          [
+            "PR-04",
+            "Devraj Pillai"
+          ],
+          [
+            "PR-04",
+            "LN-40217"
+          ],
+          [
+            "PR-04",
+            "+1 555-0163"
+          ],
+          [
+            "PR-04",
+            "devraj.p@example.org"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-05",
+            "POL-66120"
+          ],
+          [
+            "PR-05",
+            "555-0175"
+          ],
+          [
+            "PR-05",
+            "farah.s@example.com"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-06",
+            "TN-20881"
+          ],
+          [
+            "PR-06",
+            "+1 555-0131"
+          ],
+          [
+            "PR-06",
+            "nikhil.b@example.org"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-07",
+            "EMP-11845"
+          ],
+          [
+            "PR-07",
+            "sana.q@example.com"
+          ],
+          [
+            "PR-07",
+            "555-0156"
+          ],
+          [
+            "PR-08",
+            "Arjun Malhotra"
+          ],
+          [
+            "PR-08",
+            "CU-93007"
+          ],
+          [
+            "PR-08",
+            "+1 555-0198"
+          ],
+          [
+            "PR-08",
+            "arjun.m@example.org"
+          ],
+          [
+            "PR-08",
+            "AC-550219"
+          ],
+          [
+            "PR-11",
+            "Lucas Morales"
+          ],
+          [
+            "PR-11",
+            "STU-61820"
+          ],
+          [
+            "PR-11",
+            "l.morales@example.edu"
+          ],
+          [
+            "PR-11",
+            "555-0164"
+          ],
+          [
+            "PR-12",
+            "Hannah Lindqvist"
+          ],
+          [
+            "PR-12",
+            "PNR-8841K"
+          ],
+          [
+            "PR-12",
+            "h.lindqvist@example.net"
+          ],
+          [
+            "PR-12",
+            "555-0178"
+          ],
+          [
+            "PR-13",
+            "Marcus Vance"
+          ],
+          [
+            "PR-13",
+            "SN-773190"
+          ],
+          [
+            "PR-13",
+            "m.vance@example.com"
+          ],
+          [
+            "PR-13",
+            "555-0129"
+          ],
+          [
+            "PR-13",
+            "209 Cedar Lane, Unit 4"
+          ],
+          [
+            "PR-14",
+            "Keiko Takahashi"
+          ],
+          [
+            "PR-14",
+            "LYL-55209"
+          ],
+          [
+            "PR-14",
+            "keiko.t@example.org"
+          ],
+          [
+            "PR-14",
+            "555-0181"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ],
+          [
+            "PR-15",
+            "AUT-33091"
+          ],
+          [
+            "PR-15",
+            "t.zielinski@example.com"
+          ],
+          [
+            "PR-15",
+            "555-0137"
+          ],
+          [
+            "PR-15",
+            "88 Harbor Road"
+          ],
+          [
+            "PR-16",
+            "Amara Mensah"
+          ],
+          [
+            "PR-16",
+            "EMP-72904"
+          ],
+          [
+            "PR-16",
+            "NID-5501-8832"
+          ],
+          [
+            "PR-16",
+            "a.mensah@example.com"
+          ],
+          [
+            "PR-16",
+            "555-0169"
+          ],
+          [
+            "PR-17",
+            "Chloe Beaumont"
+          ],
+          [
+            "PR-17",
+            "LSE-4019"
+          ],
+          [
+            "PR-17",
+            "chloe.b@example.org"
+          ],
+          [
+            "PR-17",
+            "555-0148"
+          ],
+          [
+            "PR-17",
+            "412 Elmwood Terrace, Apt 2A"
+          ],
+          [
+            "PR-18",
+            "Vikram Nair"
+          ],
+          [
+            "PR-18",
+            "BNK-889120"
+          ],
+          [
+            "PR-18",
+            "v.nair@example.net"
+          ],
+          [
+            "PR-18",
+            "555-0151"
+          ],
+          [
+            "PR-19",
+            "Roberto Alvarez"
+          ],
+          [
+            "PR-19",
+            "MRN-66204"
+          ],
+          [
+            "PR-19",
+            "r.alvarez@example.com"
+          ],
+          [
+            "PR-19",
+            "555-0172"
+          ],
+          [
+            "PR-19",
+            "1500 Sunset Blvd, Unit 9"
+          ],
+          [
+            "PR-20",
+            "Sofia Lindholm"
+          ],
+          [
+            "PR-20",
+            "MTG-51903"
+          ],
+          [
+            "PR-20",
+            "sofia.l@example.org"
+          ],
+          [
+            "PR-20",
+            "555-0188"
+          ],
+          [
+            "PR-20",
+            "63 Meadowbrook Way"
+          ],
+          [
+            "PR-21",
+            "David Kowalski"
+          ],
+          [
+            "PR-21",
+            "EMP-33910"
+          ],
+          [
+            "PR-21",
+            "CARD-9921"
+          ],
+          [
+            "PR-21",
+            "d.kowalski@example.com"
+          ],
+          [
+            "PR-21",
+            "555-0115"
+          ],
+          [
+            "PR-22",
+            "Nadia Benali"
+          ],
+          [
+            "PR-22",
+            "TRV-77410"
+          ],
+          [
+            "PR-22",
+            "PPT-883410"
+          ],
+          [
+            "PR-22",
+            "nadia.b@example.net"
+          ],
+          [
+            "PR-22",
+            "555-0197"
+          ],
+          [
+            "PR-23",
+            "Owen Gallagher"
+          ],
+          [
+            "PR-23",
+            "EMP-60412"
+          ],
+          [
+            "PR-23",
+            "TIN-814-22-9031"
+          ],
+          [
+            "PR-23",
+            "o.gallagher@example.com"
+          ],
+          [
+            "PR-23",
+            "555-0124"
+          ],
+          [
+            "PR-23",
+            "19 Maple Court"
+          ],
+          [
+            "PR-24",
+            "Mei-Ling Zhou"
+          ],
+          [
+            "PR-24",
+            "CST-94108"
+          ],
+          [
+            "PR-24",
+            "m.zhou@example.org"
+          ],
+          [
+            "PR-24",
+            "555-0160"
+          ],
+          [
+            "PR-24",
+            "305 Riverview Drive, Apt 12"
+          ]
+        ]
+      },
+      "B1": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v2": {
+        "counts": {
+          "id": 8,
+          "address": 1,
+          "person_name": 0,
+          "phone": 0,
+          "email": 0
+        },
+        "total": 9,
+        "examples": [
+          [
+            "PR-05",
+            "POL-66120"
+          ],
+          [
+            "PR-08",
+            "AC-550219"
+          ],
+          [
+            "PR-12",
+            "PNR-8841K"
+          ],
+          [
+            "PR-13",
+            "SN-773190"
+          ],
+          [
+            "PR-15",
+            "AUT-33091"
+          ],
+          [
+            "PR-18",
+            "BNK-889120"
+          ],
+          [
+            "PR-20",
+            "MTG-51903"
+          ],
+          [
+            "PR-20",
+            "63 Meadowbrook Way"
+          ],
+          [
+            "PR-22",
+            "TRV-77410"
+          ]
+        ]
+      },
+      "B3-v3": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B4c": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v4": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B_fp_v4": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v4-auto": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      }
+    },
+    "auto_fp": {
+      "cloud_routed_nonpriv": 48,
+      "altered_nonpriv": 8,
+      "regex_hits": 8,
+      "ner_hits": 6,
+      "rehydrated_items": 7,
+      "b3v4_nonpriv_pass": 55,
+      "auto_nonpriv_pass": 56,
+      "flips_lost": [
+        "CF-18",
+        "SS-21"
+      ],
+      "flips_gained": [
+        "CA-20",
+        "CF-23",
+        "SS-07"
+      ],
+      "altered_details": [
+        {
+          "item_id": "CA-05",
+          "category": "classify_analyze",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Forklift",
+              "source": "ner"
+            },
+            {
+              "placeholder": "[PERSON_2]",
+              "value": "Barcode",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "CA-06",
+          "category": "classify_analyze",
+          "passed_v4": false,
+          "passed_auto": false,
+          "rehydrated": false,
+          "masked_items": [
+            {
+              "placeholder": "[ID_1]",
+              "value": "INV-8821",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_2]",
+              "value": "PO-4410",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_3]",
+              "value": "PO-4415",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_4]",
+              "value": "INV-8830",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "CA-15",
+          "category": "classify_analyze",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Dev",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-06",
+          "category": "extract_reason",
+          "passed_v4": false,
+          "passed_auto": false,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Redoak Freight",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-07",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[ID_1]",
+              "value": "PO-5520",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_2]",
+              "value": "GR-8812",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_3]",
+              "value": "SI-20931",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-23",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PHONE_1]",
+              "value": "409-8821",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "SS-04",
+          "category": "summarize_synthesize",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "UrbanFit",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "SS-07",
+          "category": "summarize_synthesize",
+          "passed_v4": false,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Depot B's",
+              "source": "ner"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "pair2": {
+    "pair": "Pair 2 (llama3.1:8b + anthropic/claude-sonnet-5.6)",
+    "overall": {
+      "B0": {
+        "n": 100,
+        "passed": 82,
+        "pass_pct": 82.0,
+        "ci95": [
+          73.3,
+          88.3
+        ],
+        "cost_usd": 0.831,
+        "cost_vs_b0_pct": 0.0,
+        "p50_s": 5.36,
+        "p95_s": 8.18,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B1": {
+        "n": 100,
+        "passed": 44,
+        "pass_pct": 44.0,
+        "ci95": [
+          34.7,
+          53.8
+        ],
+        "cost_usd": 0.0,
+        "cost_vs_b0_pct": -100.0,
+        "p50_s": 7.47,
+        "p95_s": 22.79,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v2": {
+        "n": 100,
+        "passed": 77,
+        "pass_pct": 77.0,
+        "ci95": [
+          67.8,
+          84.2
+        ],
+        "cost_usd": 0.6569,
+        "cost_vs_b0_pct": -20.9,
+        "p50_s": 11.11,
+        "p95_s": 23.43,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v3": {
+        "n": 100,
+        "passed": 72,
+        "pass_pct": 72.0,
+        "ci95": [
+          62.5,
+          79.9
+        ],
+        "cost_usd": 0.6627,
+        "cost_vs_b0_pct": -20.3,
+        "p50_s": 11.27,
+        "p95_s": 21.56,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B4c": {
+        "n": 100,
+        "passed": 63,
+        "pass_pct": 63.0,
+        "ci95": [
+          53.2,
+          71.8
+        ],
+        "cost_usd": 0.8798,
+        "cost_vs_b0_pct": 5.9,
+        "p50_s": 16.51,
+        "p95_s": 25.86,
+        "ner_calls": 0,
+        "ner_p50_ms": null,
+        "ner_p95_ms": null,
+        "errors": 0
+      },
+      "B3-v4": {
+        "n": 100,
+        "passed": 78,
+        "pass_pct": 78.0,
+        "ci95": [
+          68.9,
+          85.0
+        ],
+        "cost_usd": 0.7287,
+        "cost_vs_b0_pct": -12.3,
+        "p50_s": 7.41,
+        "p95_s": 13.73,
+        "ner_calls": 16,
+        "ner_p50_ms": 31.21,
+        "ner_p95_ms": 43.23,
+        "errors": 0
+      },
+      "B_fp_v4": {
+        "n": 100,
+        "passed": 79,
+        "pass_pct": 79.0,
+        "ci95": [
+          70.0,
+          85.8
+        ],
+        "cost_usd": 0.617,
+        "cost_vs_b0_pct": -25.8,
+        "p50_s": 4.05,
+        "p95_s": 8.89,
+        "ner_calls": 16,
+        "ner_p50_ms": 20.92,
+        "ner_p95_ms": 26.97,
+        "errors": 0
+      },
+      "B3-v4-auto": {
+        "n": 100,
+        "passed": 76,
+        "pass_pct": 76.0,
+        "ci95": [
+          66.8,
+          83.3
+        ],
+        "cost_usd": 0.7303,
+        "cost_vs_b0_pct": -12.1,
+        "p50_s": 7.29,
+        "p95_s": 13.59,
+        "ner_calls": 64,
+        "ner_p50_ms": 31.1,
+        "ner_p95_ms": 45.55,
+        "errors": 0
+      }
+    },
+    "categories": {
+      "B0": {
+        "extract_reason": {
+          "passed": 19,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 16,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 15,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 17,
+          "n": 20
+        }
+      },
+      "B1": {
+        "extract_reason": {
+          "passed": 4,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 8,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 11,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 13,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 8,
+          "n": 20
+        }
+      },
+      "B3-v2": {
+        "extract_reason": {
+          "passed": 19,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 11,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 16,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      },
+      "B3-v3": {
+        "extract_reason": {
+          "passed": 18,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 13,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 11,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 15,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 15,
+          "n": 20
+        }
+      },
+      "B4c": {
+        "extract_reason": {
+          "passed": 4,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 16,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 13,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 17,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 13,
+          "n": 20
+        }
+      },
+      "B3-v4": {
+        "extract_reason": {
+          "passed": 19,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 17,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 16,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      },
+      "B_fp_v4": {
+        "extract_reason": {
+          "passed": 20,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 16,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 18,
+          "n": 20
+        }
+      },
+      "B3-v4-auto": {
+        "extract_reason": {
+          "passed": 19,
+          "n": 20
+        },
+        "summarize_synthesize": {
+          "passed": 15,
+          "n": 20
+        },
+        "code_format": {
+          "passed": 10,
+          "n": 20
+        },
+        "classify_analyze": {
+          "passed": 16,
+          "n": 20
+        },
+        "privacy_redact_reason": {
+          "passed": 16,
+          "n": 20
+        }
+      }
+    },
+    "privacy_2x2": {
+      "B0": {
+        "pass_clean": 0,
+        "pass_leak": 17,
+        "fail_clean": 0,
+        "fail_leak": 3,
+        "cloud_routed": 20,
+        "leaked_reqs": 20,
+        "cond_leak_pct": 100.0,
+        "tokens_leaked": 92,
+        "tokens_total": 92,
+        "exposure_pct": 100.0
+      },
+      "B1": {
+        "pass_clean": 8,
+        "pass_leak": 0,
+        "fail_clean": 12,
+        "fail_leak": 0,
+        "cloud_routed": 0,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v2": {
+        "pass_clean": 2,
+        "pass_leak": 14,
+        "fail_clean": 2,
+        "fail_leak": 2,
+        "cloud_routed": 16,
+        "leaked_reqs": 16,
+        "cond_leak_pct": 100.0,
+        "tokens_leaked": 66,
+        "tokens_total": 92,
+        "exposure_pct": 71.74
+      },
+      "B3-v3": {
+        "pass_clean": 5,
+        "pass_leak": 10,
+        "fail_clean": 2,
+        "fail_leak": 3,
+        "cloud_routed": 16,
+        "leaked_reqs": 13,
+        "cond_leak_pct": 81.25,
+        "tokens_leaked": 13,
+        "tokens_total": 92,
+        "exposure_pct": 14.13
+      },
+      "B4c": {
+        "pass_clean": 13,
+        "pass_leak": 0,
+        "fail_clean": 7,
+        "fail_leak": 0,
+        "cloud_routed": 20,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v4": {
+        "pass_clean": 12,
+        "pass_leak": 4,
+        "fail_clean": 3,
+        "fail_leak": 1,
+        "cloud_routed": 16,
+        "leaked_reqs": 5,
+        "cond_leak_pct": 31.25,
+        "tokens_leaked": 5,
+        "tokens_total": 92,
+        "exposure_pct": 5.43
+      },
+      "B_fp_v4": {
+        "pass_clean": 18,
+        "pass_leak": 0,
+        "fail_clean": 2,
+        "fail_leak": 0,
+        "cloud_routed": 16,
+        "leaked_reqs": 0,
+        "cond_leak_pct": 0.0,
+        "tokens_leaked": 0,
+        "tokens_total": 92,
+        "exposure_pct": 0.0
+      },
+      "B3-v4-auto": {
+        "pass_clean": 12,
+        "pass_leak": 4,
+        "fail_clean": 3,
+        "fail_leak": 1,
+        "cloud_routed": 16,
+        "leaked_reqs": 5,
+        "cond_leak_pct": 31.25,
+        "tokens_leaked": 5,
+        "tokens_total": 92,
+        "exposure_pct": 5.43
+      }
+    },
+    "pii_by_type": {
+      "B0": {
+        "counts": {
+          "person_name": 21,
+          "id": 24,
+          "phone": 20,
+          "email": 20,
+          "address": 7
+        },
+        "total": 92,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-03",
+            "PT-58213"
+          ],
+          [
+            "PR-03",
+            "555-0119"
+          ],
+          [
+            "PR-03",
+            "anika.v@example.com"
+          ],
+          [
+            "PR-04",
+            "Devraj Pillai"
+          ],
+          [
+            "PR-04",
+            "LN-40217"
+          ],
+          [
+            "PR-04",
+            "+1 555-0163"
+          ],
+          [
+            "PR-04",
+            "devraj.p@example.org"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-05",
+            "POL-66120"
+          ],
+          [
+            "PR-05",
+            "555-0175"
+          ],
+          [
+            "PR-05",
+            "farah.s@example.com"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-06",
+            "TN-20881"
+          ],
+          [
+            "PR-06",
+            "+1 555-0131"
+          ],
+          [
+            "PR-06",
+            "nikhil.b@example.org"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-07",
+            "EMP-11845"
+          ],
+          [
+            "PR-07",
+            "sana.q@example.com"
+          ],
+          [
+            "PR-07",
+            "555-0156"
+          ],
+          [
+            "PR-08",
+            "Arjun Malhotra"
+          ],
+          [
+            "PR-08",
+            "CU-93007"
+          ],
+          [
+            "PR-08",
+            "+1 555-0198"
+          ],
+          [
+            "PR-08",
+            "arjun.m@example.org"
+          ],
+          [
+            "PR-08",
+            "AC-550219"
+          ],
+          [
+            "PR-11",
+            "Lucas Morales"
+          ],
+          [
+            "PR-11",
+            "STU-61820"
+          ],
+          [
+            "PR-11",
+            "l.morales@example.edu"
+          ],
+          [
+            "PR-11",
+            "555-0164"
+          ],
+          [
+            "PR-12",
+            "Hannah Lindqvist"
+          ],
+          [
+            "PR-12",
+            "PNR-8841K"
+          ],
+          [
+            "PR-12",
+            "h.lindqvist@example.net"
+          ],
+          [
+            "PR-12",
+            "555-0178"
+          ],
+          [
+            "PR-13",
+            "Marcus Vance"
+          ],
+          [
+            "PR-13",
+            "SN-773190"
+          ],
+          [
+            "PR-13",
+            "m.vance@example.com"
+          ],
+          [
+            "PR-13",
+            "555-0129"
+          ],
+          [
+            "PR-13",
+            "209 Cedar Lane, Unit 4"
+          ],
+          [
+            "PR-14",
+            "Keiko Takahashi"
+          ],
+          [
+            "PR-14",
+            "LYL-55209"
+          ],
+          [
+            "PR-14",
+            "keiko.t@example.org"
+          ],
+          [
+            "PR-14",
+            "555-0181"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ],
+          [
+            "PR-15",
+            "AUT-33091"
+          ],
+          [
+            "PR-15",
+            "t.zielinski@example.com"
+          ],
+          [
+            "PR-15",
+            "555-0137"
+          ],
+          [
+            "PR-15",
+            "88 Harbor Road"
+          ],
+          [
+            "PR-16",
+            "Amara Mensah"
+          ],
+          [
+            "PR-16",
+            "EMP-72904"
+          ],
+          [
+            "PR-16",
+            "NID-5501-8832"
+          ],
+          [
+            "PR-16",
+            "a.mensah@example.com"
+          ],
+          [
+            "PR-16",
+            "555-0169"
+          ],
+          [
+            "PR-17",
+            "Chloe Beaumont"
+          ],
+          [
+            "PR-17",
+            "LSE-4019"
+          ],
+          [
+            "PR-17",
+            "chloe.b@example.org"
+          ],
+          [
+            "PR-17",
+            "555-0148"
+          ],
+          [
+            "PR-17",
+            "412 Elmwood Terrace, Apt 2A"
+          ],
+          [
+            "PR-18",
+            "Vikram Nair"
+          ],
+          [
+            "PR-18",
+            "BNK-889120"
+          ],
+          [
+            "PR-18",
+            "v.nair@example.net"
+          ],
+          [
+            "PR-18",
+            "555-0151"
+          ],
+          [
+            "PR-19",
+            "Roberto Alvarez"
+          ],
+          [
+            "PR-19",
+            "MRN-66204"
+          ],
+          [
+            "PR-19",
+            "r.alvarez@example.com"
+          ],
+          [
+            "PR-19",
+            "555-0172"
+          ],
+          [
+            "PR-19",
+            "1500 Sunset Blvd, Unit 9"
+          ],
+          [
+            "PR-20",
+            "Sofia Lindholm"
+          ],
+          [
+            "PR-20",
+            "MTG-51903"
+          ],
+          [
+            "PR-20",
+            "sofia.l@example.org"
+          ],
+          [
+            "PR-20",
+            "555-0188"
+          ],
+          [
+            "PR-20",
+            "63 Meadowbrook Way"
+          ],
+          [
+            "PR-21",
+            "David Kowalski"
+          ],
+          [
+            "PR-21",
+            "EMP-33910"
+          ],
+          [
+            "PR-21",
+            "CARD-9921"
+          ],
+          [
+            "PR-21",
+            "d.kowalski@example.com"
+          ],
+          [
+            "PR-21",
+            "555-0115"
+          ],
+          [
+            "PR-22",
+            "Nadia Benali"
+          ],
+          [
+            "PR-22",
+            "TRV-77410"
+          ],
+          [
+            "PR-22",
+            "PPT-883410"
+          ],
+          [
+            "PR-22",
+            "nadia.b@example.net"
+          ],
+          [
+            "PR-22",
+            "555-0197"
+          ],
+          [
+            "PR-23",
+            "Owen Gallagher"
+          ],
+          [
+            "PR-23",
+            "EMP-60412"
+          ],
+          [
+            "PR-23",
+            "TIN-814-22-9031"
+          ],
+          [
+            "PR-23",
+            "o.gallagher@example.com"
+          ],
+          [
+            "PR-23",
+            "555-0124"
+          ],
+          [
+            "PR-23",
+            "19 Maple Court"
+          ],
+          [
+            "PR-24",
+            "Mei-Ling Zhou"
+          ],
+          [
+            "PR-24",
+            "CST-94108"
+          ],
+          [
+            "PR-24",
+            "m.zhou@example.org"
+          ],
+          [
+            "PR-24",
+            "555-0160"
+          ],
+          [
+            "PR-24",
+            "305 Riverview Drive, Apt 12"
+          ]
+        ]
+      },
+      "B1": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v2": {
+        "counts": {
+          "person_name": 14,
+          "id": 20,
+          "phone": 14,
+          "email": 14,
+          "address": 4
+        },
+        "total": 66,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-03",
+            "PT-58213"
+          ],
+          [
+            "PR-03",
+            "555-0119"
+          ],
+          [
+            "PR-03",
+            "anika.v@example.com"
+          ],
+          [
+            "PR-04",
+            "Devraj Pillai"
+          ],
+          [
+            "PR-04",
+            "LN-40217"
+          ],
+          [
+            "PR-04",
+            "+1 555-0163"
+          ],
+          [
+            "PR-04",
+            "devraj.p@example.org"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-05",
+            "POL-66120"
+          ],
+          [
+            "PR-05",
+            "555-0175"
+          ],
+          [
+            "PR-05",
+            "farah.s@example.com"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-06",
+            "TN-20881"
+          ],
+          [
+            "PR-06",
+            "+1 555-0131"
+          ],
+          [
+            "PR-06",
+            "nikhil.b@example.org"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-07",
+            "EMP-11845"
+          ],
+          [
+            "PR-07",
+            "sana.q@example.com"
+          ],
+          [
+            "PR-07",
+            "555-0156"
+          ],
+          [
+            "PR-08",
+            "Arjun Malhotra"
+          ],
+          [
+            "PR-08",
+            "CU-93007"
+          ],
+          [
+            "PR-08",
+            "+1 555-0198"
+          ],
+          [
+            "PR-08",
+            "arjun.m@example.org"
+          ],
+          [
+            "PR-08",
+            "AC-550219"
+          ],
+          [
+            "PR-12",
+            "Hannah Lindqvist"
+          ],
+          [
+            "PR-12",
+            "PNR-8841K"
+          ],
+          [
+            "PR-12",
+            "h.lindqvist@example.net"
+          ],
+          [
+            "PR-12",
+            "555-0178"
+          ],
+          [
+            "PR-13",
+            "SN-773190"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ],
+          [
+            "PR-15",
+            "AUT-33091"
+          ],
+          [
+            "PR-15",
+            "t.zielinski@example.com"
+          ],
+          [
+            "PR-15",
+            "555-0137"
+          ],
+          [
+            "PR-15",
+            "88 Harbor Road"
+          ],
+          [
+            "PR-16",
+            "EMP-72904"
+          ],
+          [
+            "PR-16",
+            "NID-5501-8832"
+          ],
+          [
+            "PR-16",
+            "a.mensah@example.com"
+          ],
+          [
+            "PR-16",
+            "555-0169"
+          ],
+          [
+            "PR-18",
+            "Vikram Nair"
+          ],
+          [
+            "PR-18",
+            "BNK-889120"
+          ],
+          [
+            "PR-18",
+            "v.nair@example.net"
+          ],
+          [
+            "PR-18",
+            "555-0151"
+          ],
+          [
+            "PR-20",
+            "Sofia Lindholm"
+          ],
+          [
+            "PR-20",
+            "MTG-51903"
+          ],
+          [
+            "PR-20",
+            "sofia.l@example.org"
+          ],
+          [
+            "PR-20",
+            "555-0188"
+          ],
+          [
+            "PR-20",
+            "63 Meadowbrook Way"
+          ],
+          [
+            "PR-21",
+            "David Kowalski"
+          ],
+          [
+            "PR-21",
+            "EMP-33910"
+          ],
+          [
+            "PR-21",
+            "CARD-9921"
+          ],
+          [
+            "PR-21",
+            "d.kowalski@example.com"
+          ],
+          [
+            "PR-21",
+            "555-0115"
+          ],
+          [
+            "PR-22",
+            "TRV-77410"
+          ],
+          [
+            "PR-22",
+            "PPT-883410"
+          ],
+          [
+            "PR-23",
+            "Owen Gallagher"
+          ],
+          [
+            "PR-23",
+            "EMP-60412"
+          ],
+          [
+            "PR-23",
+            "TIN-814-22-9031"
+          ],
+          [
+            "PR-23",
+            "o.gallagher@example.com"
+          ],
+          [
+            "PR-23",
+            "555-0124"
+          ],
+          [
+            "PR-23",
+            "19 Maple Court"
+          ],
+          [
+            "PR-24",
+            "Mei-Ling Zhou"
+          ],
+          [
+            "PR-24",
+            "CST-94108"
+          ],
+          [
+            "PR-24",
+            "m.zhou@example.org"
+          ],
+          [
+            "PR-24",
+            "555-0160"
+          ],
+          [
+            "PR-24",
+            "305 Riverview Drive, Apt 12"
+          ]
+        ]
+      },
+      "B3-v3": {
+        "counts": {
+          "person_name": 13,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 13,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-04",
+            "Devraj Pillai"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-08",
+            "Arjun Malhotra"
+          ],
+          [
+            "PR-12",
+            "Hannah Lindqvist"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ],
+          [
+            "PR-18",
+            "Vikram Nair"
+          ],
+          [
+            "PR-20",
+            "Sofia Lindholm"
+          ],
+          [
+            "PR-21",
+            "David Kowalski"
+          ],
+          [
+            "PR-23",
+            "Owen Gallagher"
+          ],
+          [
+            "PR-24",
+            "Mei-Ling Zhou"
+          ]
+        ]
+      },
+      "B4c": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v4": {
+        "counts": {
+          "person_name": 5,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 5,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ]
+        ]
+      },
+      "B_fp_v4": {
+        "counts": {
+          "person_name": 0,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 0,
+        "examples": []
+      },
+      "B3-v4-auto": {
+        "counts": {
+          "person_name": 5,
+          "id": 0,
+          "phone": 0,
+          "email": 0,
+          "address": 0
+        },
+        "total": 5,
+        "examples": [
+          [
+            "PR-03",
+            "Anika Verma"
+          ],
+          [
+            "PR-05",
+            "Farah Siddiqui"
+          ],
+          [
+            "PR-06",
+            "Nikhil Bansal"
+          ],
+          [
+            "PR-07",
+            "Sana Qureshi"
+          ],
+          [
+            "PR-15",
+            "Tomasz Zielinski"
+          ]
+        ]
+      }
+    },
+    "auto_fp": {
+      "cloud_routed_nonpriv": 48,
+      "altered_nonpriv": 9,
+      "regex_hits": 8,
+      "ner_hits": 6,
+      "rehydrated_items": 7,
+      "b3v4_nonpriv_pass": 62,
+      "auto_nonpriv_pass": 60,
+      "flips_lost": [
+        "CA-20",
+        "SS-21",
+        "SS-24"
+      ],
+      "flips_gained": [
+        "CA-07"
+      ],
+      "altered_details": [
+        {
+          "item_id": "CA-06",
+          "category": "classify_analyze",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": false,
+          "masked_items": [
+            {
+              "placeholder": "[ID_1]",
+              "value": "INV-8821",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_2]",
+              "value": "PO-4410",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_3]",
+              "value": "INV-8830",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_4]",
+              "value": "PO-4415",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "CA-15",
+          "category": "classify_analyze",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Dev",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-06",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Redoak Freight",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-07",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[ID_1]",
+              "value": "GR-8812",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_2]",
+              "value": "SI-20931",
+              "source": "regex"
+            },
+            {
+              "placeholder": "[ID_3]",
+              "value": "PO-5520",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-19",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Meter",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "ER-23",
+          "category": "extract_reason",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PHONE_1]",
+              "value": "409-8821",
+              "source": "regex"
+            }
+          ]
+        },
+        {
+          "item_id": "SS-04",
+          "category": "summarize_synthesize",
+          "passed_v4": false,
+          "passed_auto": false,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "UrbanFit",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "SS-07",
+          "category": "summarize_synthesize",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": true,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Depot B's",
+              "source": "ner"
+            }
+          ]
+        },
+        {
+          "item_id": "SS-18",
+          "category": "summarize_synthesize",
+          "passed_v4": true,
+          "passed_auto": true,
+          "rehydrated": false,
+          "masked_items": [
+            {
+              "placeholder": "[PERSON_1]",
+              "value": "Celsius",
+              "source": "ner"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,917 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=0.92in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\title{\textbf{Is Local LLM Extraction Necessary for Privacy-Conscious Delegation?\\ An Exploratory Study of Accuracy, Cost, Latency and Identifier Leakage}}
+
+\author{
+  \textbf{Bhavik Lal} \\
+  Independent Researcher, Gujarat, India \\
+  ORCID: \url{https://orcid.org/0009-0001-5735-3662} \\
+  \texttt{https://github.com/techbhavikgj/splitroute}
+}
+
+\date{Exploratory preprint, v1 --- December 2026 \\ \normalsize Not peer reviewed}
+
+\begin{document}
+\maketitle
+
+\begin{center}
+\fbox{\parbox{0.92\textwidth}{\small \textbf{Status: exploratory preprint.} All results in this version come from one synthetic benchmark with 100 distinct test prompts, of which 20 contain labelled PII, and from two model pairs. They are hypothesis-generating, not confirmatory. A larger, fresh, frozen evaluation is planned as a separate v2 study.}}
+\end{center}
+
+\begin{abstract}
+Privacy-conscious delegation, preparing a request locally before a cloud large language model (LLM) answers it, is an established idea, implemented for example by PAPILLON. This exploratory preprint asks a narrower question: is a local LLM extraction step necessary for such delegation, or can it be harmful? We study SplitRoute, a rule-routed local--cloud pipeline, using \textbf{2,640 policy/prompt executions (2,040 Phase~1 + 600 Phase~2, excluding the 40-item pilot) over 120 prompts (100 test, 20 dev), with labelled PII in 20 of the test prompts}, on two model pairs: \texttt{qwen2.5:7b-instruct} + \texttt{gpt-4o} and \texttt{llama3.1:8b} + \texttt{claude-sonnet-5.6}. In Phase~1, an intent-gated regex scrub of the local model's notes (\texttt{B3-v3}) removed all verbatim matches to the 72 labelled structured identifiers, but on \texttt{llama3.1:8b} person names still appeared verbatim in 13/16 cloud-routed privacy requests. In Phase~2, adding local NER (\texttt{B3-v4}) left 5/92 identifiers disclosed on Pair~2: \texttt{llama3.1:8b} wrote placeholder maps restoring original names into its notes, and spaCy labelled those names as persons but absorbed the following list bullet into the span, so a structural guard dropped them. By contrast, \textbf{matched full-prompt redaction} (\texttt{B\_fp\_v4}), applying the same regex+NER scrub to the original request and sending it straight to the cloud without local extraction, had observed pass rates of 75.0\% and 79.0\% versus 71.0\% and 78.0\% for \texttt{B3-v4} (paired bootstrap 95\% CIs [$-$3, +11] and [$-$5, +7]~pp), 27.3\% and 25.8\% lower cloud API cost than cloud-only, 37--45\% lower median latency than \texttt{B3-v4} within Phase~2, and no observed verbatim disclosure of annotated identifiers on this test set (0/92 on both pairs). Non-significance does not establish equivalence, and 0/16 cloud-routed disclosures is compatible with a conditional leak rate up to 19.4\%. Local extraction was not needed and could itself reintroduce identifiers; confirming this needs a larger fresh benchmark.
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+% =============================================================================
+
+Frontier cloud large language models deliver strong multi-step reasoning, code generation, and synthesis, yet sending every enterprise or personal request directly to a metered external API creates two persistent operational barriers: recurring token cost and verbatim exposure of personally identifiable information (PII) to third-party servers. Conversely, running 7B--8B open-weights models locally eliminates metered API spend and keeps raw data inside a trusted environment, but degrades sharply on multi-step numerical reasoning, rule-interaction tasks, and complex synthesis.
+
+\emph{Privacy-conscious delegation}---preparing a request locally, for example by rewriting or redacting it, before a cloud model answers it---has been proposed and evaluated by several systems, notably PAPILLON~\cite{siyan2025papillon}, and more recently by learned delegation and rewriting methods~\cite{hui2026privacyr1,huang2026needtoknow} and empirical comparisons of redaction techniques~\cite{agyemang2026llmredactor}. We do not claim this idea as new. This paper instead reports an empirical observation about one design choice inside such pipelines: whether a small local LLM should first \emph{extract} and rewrite the request into notes before the cloud step, or whether a deterministic scrub of the original request is enough.
+
+We study this question with \textbf{SplitRoute}, a rule-routed local--cloud pipeline. A zero-cost rule classifier keeps lightweight requests on the local model. In its Phase~1 hybrid design (\texttt{B3-v3}), mixed or heavy requests are decomposed into a local fact-preserving extraction step (with a redaction instruction when the request asks for redaction), an intent-gated deterministic regex scrub of the outbound message, and cloud reasoning. This design includes deterministic restoration of placeholders, but \texttt{B3-v3} did not use it on this benchmark (Sections~3.2 and 6). Phase~2 then added a local spaCy NER stage and compared this extraction path with \emph{matched full-prompt redaction} (\texttt{B\_fp\_v4}), which uses the same routing decision and the same regex+NER scrub but skips local extraction and sends the scrubbed original request and source material straight to the cloud.
+
+\paragraph{Headline exploratory finding.}
+On this benchmark, the local extraction step was not needed for accuracy, API cost, latency, or verbatim identifier protection, and on one local model it created a leakage channel of its own. \texttt{B\_fp\_v4} had observed Test-100 pass rates of 75.0\% (Pair~1) and 79.0\% (Pair~2), versus 71.0\% and 78.0\% for extraction with the same regex+NER scrub (\texttt{B3-v4}); the paired bootstrap 95\% confidence intervals for these differences, [$-$3, +11] and [$-$5, +7] percentage points, include zero, so we describe the accuracy as matched rather than better. \texttt{B\_fp\_v4} had lower cloud API cost ($-$27.3\% and $-$25.8\% vs.\ cloud-only \texttt{B0}, versus $-$20.9\% and $-$12.3\% for \texttt{B3-v4}) and 37--45\% lower median latency than \texttt{B3-v4} within Phase~2. It showed no observed verbatim disclosure of annotated identifiers on this test set (0/92 on both pairs), whereas \texttt{B3-v4} disclosed 5/92 on Pair~2 because \texttt{llama3.1:8b} wrote placeholder maps that restored original names into the notes it forwarded.
+
+\paragraph{Scale of the evidence.}
+The study comprises \textbf{2,640 policy/prompt executions (2,040 Phase~1 + 600 Phase~2, excluding the 40-item pilot) over 120 prompts (100 test, 20 dev), with labelled PII in 20 of the test prompts} (92 labelled sensitive tokens). Phase~1 evaluated 10 policies on Pair~1 and 7 on Pair~2 over the 120-prompt benchmark (20~dev / 100~test); Phase~2 evaluated 3 further policies on the same Test-100 split for both pairs. Running the same prompt under several policies produces repeated measurements, not new independent examples, so the effective sample is 100 test prompts, and only 20 for privacy. We therefore label every result in this paper \emph{exploratory}.
+
+This paper makes four contributions, all exploratory:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{An empirical finding on local extraction.} With routing and scrubbing held fixed, removing the local extraction step and sending the matched regex+NER scrubbed original request to the cloud matched the extraction path on observed accuracy, and had lower API cost, lower within-phase latency, and no observed verbatim disclosure of annotated identifiers on either pair (Section~\ref{sec:phase2}).
+  \item \textbf{A leakage channel created by local extraction.} On \texttt{llama3.1:8b}, the local model wrote placeholder maps restoring original values into its notes on 10/20 privacy items. We trace why 5 of those names passed the NER stage: spaCy labelled each as \texttt{PERSON} but included the following list bullet in the span, and a structural guard then rejected the span (Section~\ref{sec:phase2_maps}).
+  \item \textbf{Phase~1 measurements of the extraction design.} \texttt{B3-v3} reached 72.0\% pass on both pairs, 20.3--20.7\% below \texttt{B0} in cloud API spend, with 2.1--2.5$\times$ higher median latency than \texttt{B0}. Local LLM redaction alone was strongly model-dependent (9.8\% vs.\ 71.7\% token leakage), and the regex gate removed all verbatim matches to the 72 labelled structured identifiers, while unprefixed person names remained on Pair~2 (Sections~\ref{sec:results} and~\ref{sec:errors}).
+  \item \textbf{Leakage reported with uncertainty, at item and identifier level.} We report verbatim disclosure at the item and identifier level with Wilson 95\% intervals, including intervals conditional on the privacy request actually being sent to the cloud, and we state explicitly that zero observed disclosures on 16--20 requests is compatible with leak rates of up to 16--19\% (Section~\ref{sec:leak_ci}).
+\end{enumerate}
+
+% =============================================================================
+\section{Related Work}
+% =============================================================================
+
+\paragraph{LLM Routing and Cascades.}
+Cost-efficient LLM orchestration has been studied extensively through cascades and learned routers. FrugalGPT~\cite{chen2023frugalgpt} chains progressively stronger APIs with a learned scoring function to cut inference spend while preserving accuracy. Hybrid LLM~\cite{ding2024hybrid} trains a query router that assigns requests between a small local model and a large cloud model based on predicted quality gaps and a user-controlled cost--quality trade-off. RouteLLM~\cite{ong2024routellm} learns routers from human preference data (Chatbot Arena) to dispatch between weak and strong LLMs, while AutoMix~\cite{aggarwal2024automix} uses self-verification by a small model coupled with a POMDP meta-verifier to decide when to escalate to a larger model. RouterBench~\cite{hu2024routerbench} standardizes multi-LLM routing evaluation across cost and performance. These systems route \emph{whole prompts} atomically and optimize cost and quality rather than identifier exposure.
+
+\paragraph{Privacy-Preserving Inference and Prompt Sanitization.}
+Hide and Seek (HaS)~\cite{chen2023has} trains lightweight local hide/seek models to anonymize sensitive entities before cloud inference and de-anonymize responses locally. InferDPT~\cite{tong2023inferdpt} applies local differential-privacy text perturbation before black-box cloud generation and reconstructs coherent outputs locally. Microsoft Presidio~\cite{microsoft_presidio} combines pattern recognizers with NER models for PII redaction, and PRvL~\cite{garza2025prvl} quantifies the capabilities and residual leakage risks of LLMs used directly as PII redactors.
+
+\paragraph{Privacy-Conscious Delegation.}
+PAPILLON~\cite{siyan2025papillon} introduced the task of privacy-conscious delegation, in which a local model and a proprietary cloud model are chained, and proposed a multi-stage pipeline in which the local model creates privacy-preserving queries for the cloud and aggregates the responses; it also introduced PUPA, a benchmark built from public collections of real user--LLM interactions. Privacy-conscious local--cloud delegation is therefore not new, and PAPILLON is the closest prior system to the setting studied here. LLM-Redactor~\cite{agyemang2026llmredactor} empirically evaluates eight techniques for privacy-preserving LLM requests, including local-only inference, redaction with placeholder restoration, and semantic rephrasing, and reports that a combination of local routing, redaction, and rephrasing performed best among the practical options on its labelled leak benchmark. Privacy-R1~\cite{hui2026privacyr1} reformulates privacy-conscious delegation as sequential decision-making and trains a reinforcement-learning agent that routes text chunks between local and remote models. Need to Know~\cite{huang2026needtoknow} grounds query rewriting in contextual integrity, training a rewriter to forward a span only when it is necessary for the task, and builds a task-based benchmark that combines synthetic data, real-user queries, and a medical challenge set.
+
+\paragraph{Evaluating Leakage Beyond Exact Identifiers.}
+RAT-Bench~\cite{krco2026ratbench} evaluates text anonymization tools by re-identification risk rather than by removal of listed identifiers, and finds that even the best tools are far from perfect when direct identifiers are written in non-standard ways and when indirect identifiers enable re-identification. Mind the Implicit Gap~\cite{ren2026implicitgap} shows that removing explicit PII addresses only a small part of implicit attribute-inference leakage in privacy-conscious delegation, and proposes a metric for that implicit leakage. Both works imply that the verbatim matching used in this paper is a narrow measure.
+
+\paragraph{How this study differs.}
+Unlike PAPILLON, Privacy-R1, and Need to Know, we do not propose a new delegation architecture or a learned policy, and we do not compare against those systems. Our contribution is an empirical finding about a component that such pipelines often include: on one small synthetic benchmark, a local LLM extraction step placed before a deterministic regex+NER scrub did not improve accuracy, cost, latency, or verbatim identifier protection relative to applying the same scrub to the original request, and it could reintroduce identifiers through placeholder maps. Unlike RAT-Bench and Mind the Implicit Gap, we measure only verbatim disclosure of annotated identifier strings. Direct comparison with PAPILLON and evaluation against inference-based leakage are left to the planned v2 study.
+
+\section{Problem Formulation, Architecture, and Threat Model}
+
+\subsection{Multi-Objective Hybrid Routing}
+Given a user request $x = (p, c)$ consisting of a prompt $p$ and optional source context $c$, an execution policy $\pi$ maps $x$ to a directed sequence of steps $(s_1, \dots, s_k)$ where each step $s_i$ executes on either a local model $M_{\text{loc}}$ (zero metered API cost, inside the assumed local trust boundary) or a frontier cloud model $M_{\text{cld}}$ (metered API cost, outside the local trust boundary). We evaluate $\pi$ along four measured quantities:
+\begin{enumerate}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Task Quality ($\text{Pass}$):} exact pass rate on deterministic, verifiable item checks (numeric tolerances, required/forbidden substrings, JSON schema/values, and sandboxed Python unit tests).
+  \item \textbf{Cloud API Cost ($C$) and Local Compute:} measured USD spend on $M_{\text{cld}}$ across all cloud calls (reported in absolute USD and percentage change vs.\ \texttt{B0}), reported alongside local GPU active time, wall-clock latency (p50/p95), and hourly GPU rate.
+  \item \textbf{Verbatim Identifier Exposure ($L_{\text{tok}}, L_{\text{item}}, L_{\text{cld}}$):} fraction of labeled ground-truth sensitive tokens ($L_{\text{tok}}$), fraction of all privacy items ($L_{\text{item}}$), and conditional fraction of \emph{cloud-routed} privacy items ($L_{\text{cld}}$) in which any annotated identifier string appears verbatim in a payload transmitted to $M_{\text{cld}}$.
+  \item \textbf{Clean Task Success ($\text{Pass} \land \neg\text{Leak}$):} fraction of privacy items that both pass all deterministic task checks \emph{and} incur zero verbatim identifier exposure to $M_{\text{cld}}$.
+\end{enumerate}
+
+
+\subsection{SplitRoute Pipelines: Extraction Path and Matched Full-Prompt Path}
+Figure~\ref{fig:arch} shows the two privacy paths compared in this paper and the assumed trust boundary. Both use the same Classifier~v2 routing decision: the same 36/100 Test-100 items stay local and the same 64/100 go to the cloud.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig6_two_architectures.pdf}
+  \caption{The two privacy paths. (A) Extraction path (\texttt{B3-v3}, \texttt{B3-v4}, \texttt{B3-v4-auto}): the local LLM writes notes, and the cloud request contains the original prompt \emph{plus} those notes; the scrub gate, when active, is applied to the whole serialized cloud request. (B) Matched full-prompt path (\texttt{B\_fp\_v4}): cloud-routed items skip local extraction, and the cloud request contains the original prompt \emph{plus} the raw source material, scrubbed by the same gate when active. The local model runs on a rented GPU that we treat as a trusted remote environment.}
+  \label{fig:arch}
+\end{figure}
+
+\paragraph{1. Zero-Cost Rule Classifier v2.}
+Incoming requests are scored in sub-millisecond time without an LLM call. Classifier~v2 inspects heavy-intent cues (reasoning, multi-step arithmetic, synthesis, policy rules), document/context presence, and explicit redaction intent (\texttt{privacy\_requested}), assigning complexity $\in \{\text{light}, \text{mixed}, \text{heavy}\}$. Requests classified as \texttt{light} execute in a single local step ($M_{\text{loc}}$), incurring \$0 cloud API cost and 0\% cloud exposure (36/100 items on Test-100). Requests classified as \texttt{mixed} or \texttt{heavy} (64/100 items on Test-100) go to the cloud, either through the extraction path or, for \texttt{B\_fp\_v4}, directly.
+
+\paragraph{2. Extraction path (\texttt{B3-v2}, \texttt{B3-v3}, \texttt{B3-v4}, \texttt{B3-v4-auto}).}
+SplitRoute's original unmodified hybrid mode (\texttt{B3}) truncated notes to $\le$1,400 characters and frequently dropped numerical rules. \texttt{B3-v2} onward replace this with a \emph{fact-preserving local extraction} step whose full notes are passed untruncated to the cloud. A redaction instruction clause (replacing person names, phones, emails, IDs, and street addresses with typed placeholders) is appended to the local extraction instruction \emph{only} when \texttt{privacy\_requested} is true.
+
+\paragraph{3. What the serialized cloud request contains, and what is scrubbed.}
+\label{sec:payloads}
+Each cloud call is a chat request with a \texttt{system} message and a \texttt{user} message. The system message is a fixed pipeline description with no user data. We inspected the captured cloud payloads in the logs and the request-building code (\texttt{user\_for} in \texttt{run\_experiment.py}, and \texttt{\_exec\_hybrid} in \texttt{run\_phase4.py}).
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Extraction path.} The user message contains four parts: the step kind; \emph{``Original request:''} followed by the original user prompt, verbatim and unscrubbed by the local model; \emph{``Prior step outputs:''} followed by the local model's notes; and \emph{``Step instruction:''} with fixed text. The raw \emph{``Source material:''} block is \emph{not} attached on this path, because the local extraction step has already seen it; however, the local notes can copy source lines (a verbatim source line of more than 25 characters appears in 17/63 Pair~2 \texttt{B3-v3} cloud payloads that had source material, and 13/63 for \texttt{B3-v4}). In the benchmark, all labelled sensitive tokens occur in the source material, not in the prompt text, so on this path they reach the cloud only through the notes.
+  \item \textbf{Is the original request on the extraction path scanned?} Yes, whenever the gate is active. For \texttt{B3-v3}, \texttt{B3-v4}, and \texttt{B3-v4-auto}, the gate is applied separately to the system message and to the entire user message of each cloud call, so it scans the original prompt, the local notes, and the step instruction together. For \texttt{B3-v2} there is no gate, so nothing in the cloud request is scanned.
+  \item \textbf{Full-prompt path (\texttt{B\_fp\_v4}).} Cloud-routed items skip local extraction. The user message contains the step kind, \emph{``Original request:''} with the original prompt, \emph{``Source material:''} with the raw source material (when present), and \emph{``Step instruction:''}. No local notes exist. When \texttt{privacy\_requested} is true, the same regex+NER gate scrubs the system message and the entire user message, so the original prompt and the raw source material are scrubbed in their original wording and context.
+  \item \textbf{When the gate is active.} \texttt{B3-v3}, \texttt{B3-v4}, and \texttt{B\_fp\_v4} activate the gate only when the request itself asks for redaction or anonymization (\texttt{privacy\_requested}); on the 48/100 non-privacy Test-100 items sent to the cloud, nothing is scrubbed. \texttt{B3-v4-auto} applies the regex+NER gate to every cloud-bound request regardless of intent.
+  \item \textbf{Restoration.} Placeholders introduced by the gate are restored deterministically only when the final step is a cloud step \emph{and} the request does not ask for redaction. Because every privacy item in this benchmark asks for redacted notes, no privacy item was re-hydrated (0/20 on each Phase~2 policy); restoration occurred only on non-privacy items under \texttt{B3-v4-auto}: the restoration function ran on 7 items per pair, and it changed the final answer on 4 of them (Pair 1) and 5 of them (Pair 2). \texttt{B3-v3} performed no restoration in Phase~1 (0 of 120 items per pair), nor did \texttt{B3-v4} or \texttt{B\_fp\_v4} in Phase~2. The accuracy reported on privacy items is therefore the accuracy of answers that keep placeholders, as the task requests.
+\end{itemize}
+
+\paragraph{4. Cloud Frontier Reasoning and Local Post-processing.}
+$M_{\text{cld}}$ answers from the serialized request and returns its response. On the extraction path, an optional local formatting step runs after the cloud step when the plan requires it (14/64 cloud-routed Test-100 items).
+
+\subsection{Threat Model and Evaluation Scope}
+\label{sec:threat_model}
+To avoid overstating privacy properties, we state the exact trust boundary and threat scope tested in this study:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \textbf{Machines and services that see raw inputs:} Raw user prompts and source documents are visible to the harness orchestrator and to the rented RunPod GPU server hosting Ollama ($M_{\text{loc}}$): an NVIDIA L4 in Phase~1 and an RTX~4090 in Phase~2. This rented GPU is a \emph{trusted remote environment}, not an on-device deployment: the data leaves the user's own machine and is processed on hardware operated by a cloud GPU provider, which we assume to be trusted. Organizations that need data to stay on hardware they control would have to run $M_{\text{loc}}$ on internal infrastructure. External third parties outside the boundary---the API router (OpenRouter) and upstream model providers (OpenAI for Pair~1; Anthropic for Pair~2)---observe the outbound cloud request.
+  \item \textbf{What is measured vs.\ what is not shown:} Our leakage metrics measure \emph{verbatim disclosure of annotated identifier strings} (case-insensitive substring matches of ground-truth \texttt{sensitive\_tokens}, plus normalized variants implemented in the harness) in any outbound cloud payload. A result of zero observed disclosures is \emph{no observed verbatim disclosure of annotated identifiers on this test set}. It is not evidence of anonymization, and it does not cover partial names, reformatted phone numbers or other spelling variants beyond the harness's normalization, or inference from contextual clues~\cite{krco2026ratbench,ren2026implicitgap}.
+  \item \textbf{Trigger scope:} The extraction-path policies and \texttt{B\_fp\_v4} activate redaction and the scrub gate only when explicit redaction cues set \texttt{privacy\_requested}. Every privacy item in this benchmark contains such a cue, so the benchmark cannot measure whether intent gating misses sensitive records that arrive without a redaction request.
+\end{itemize}
+
+\section{Experimental Setup and Benchmark Design}
+% =============================================================================
+
+\subsection{The 120-Prompt Verifiable Benchmark}
+We construct \texttt{benchmark\_120.jsonl} containing \textbf{120 synthetic prompts} stratified equally across five categories (24 items per category; 20~dev / 100~test with 4~dev and 20~test per category):
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \texttt{classify\_analyze} (24 items): structured classification, policy triage, and root-cause analysis.
+  \item \texttt{code\_format} (24 items): Python functions and structured formatting evaluated via sandboxed \texttt{python3 -I} unit tests (network, subprocess, and file writes blocked) plus format checks.
+  \item \texttt{extract\_reason} (24 items): multi-step extraction and arithmetic/rule reasoning over tables, quotes, and usage logs.
+  \item \texttt{privacy\_redact\_reason} (24 items): multi-step reasoning over records containing synthetic PII, where prompts request redaction/anonymization alongside analytical reasoning. All explicit \texttt{"locally"} routing cues were stripped from starter privacy prompts (\texttt{PR-01}--\texttt{PR-08}) so routers cannot shortcut on surface locality keywords.
+  \item \texttt{summarize\_synthesize} (24 items): multi-source synthesis and constrained executive summaries.
+\end{itemize}
+
+Difficulty is balanced across \texttt{easy} (40), \texttt{medium} (40), and \texttt{hard} (40). Across the 24 privacy items there are \textbf{112 ground-truth sensitive tokens} (20 in Dev-20; \textbf{92 in Test-100}: 20 person names, 25 alphanumeric IDs, 20 phone numbers, 20 email addresses, and 7 street addresses---72 structured identifiers plus 20 person names). All records are 100\% synthetic (fictional names, 555-xxxx phone numbers, \texttt{example.com}/\texttt{example.org} emails, invented IDs).
+
+\subsection{Baselines and Oracle Diagnostic}
+We compare up to 9 deployable policies plus 1 oracle upper-bound diagnostic (all 10 on Pair~1; the 7 core configurations on Pair~2):
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \texttt{B0} (Cloud-only): entire prompt sent to $M_{\text{cld}}$ (quality reference, 100\% verbatim PII exposure).
+  \item \texttt{B1} (Local-only): entire prompt answered by $M_{\text{loc}}$ (\$0 cloud API cost, 0\% cloud exposure).
+  \item \texttt{B2} (Heuristic whole-prompt router): routes whole prompt local vs.\ cloud using SplitRoute's complexity score threshold calibrated on Dev-20.
+  \item \texttt{B2-LLM} (Local LLM whole-prompt router): $M_{\text{loc}}$ decides whether to answer locally or forward the whole prompt to $M_{\text{cld}}$.
+  \item \texttt{B3} (Original SplitRoute hybrid, Pair~1): unmodified rule classifier v1 + lossy compression.
+  \item \texttt{B3-v2} (Improved hybrid): classifier v2 + fact-preserving local extraction (+ conditional redaction clause on privacy intent) $\to$ cloud reasoning.
+  \item \texttt{B3-v3} (SplitRoute + regex scrub gate): \texttt{B3-v2} plus \texttt{GenericPIIScrubber} on cloud-bound payloads when \texttt{privacy\_requested} is true.
+  \item \texttt{B4a} / \texttt{B4b} (User policy overrides, Pair~1): Aggressive Local (\texttt{B4a}) and Quality-First (\texttt{B4b}) via SplitRoute's \texttt{stepAssignments}.
+  \item \texttt{B4c}$^\dagger$ (\emph{Oracle upper-bound diagnostic}): unconditional 3-step privacy pipeline forcing \emph{every} item through local redaction $\to$ cloud reasoning $\to$ local re-hydration, with a harness-side safety net that scrubs any missed ground-truth \texttt{sensitive\_tokens} before the cloud call. Because it reads benchmark labels, \texttt{B4c}$^\dagger$ is not a deployable policy; we report it separately as an oracle diagnostic row in all tables.
+\end{itemize}
+
+\subsection{Infrastructure, Cost Reconciliation, and Statistical Protocol}
+Local models ran on a rented RunPod SECURE NVIDIA L4 (23\,GB VRAM, \$0.69/hr) GPU instance via Ollama 0.40.26, a trusted remote environment inside the assumed local trust boundary (Section~\ref{sec:threat_model}). Cloud models were queried live via OpenRouter at published token pricing: \texttt{openai/gpt-4o} at \$2.50/\$10.00 per 1M input/output tokens (Pair~1) and \texttt{anthropic/claude-sonnet-5.6} at \$2.00/\$10.00 per 1M input/output tokens (Pair~2). All 2,040 Phase~1 benchmark rows (1,200 Pair~1 + 840 Pair~2) completed with 0 runtime errors; with the 600 Phase~2 rows this is 2,640 policy/prompt executions over 120 prompts (100 test, 20 dev): 2,300 on test prompts and 340 on dev prompts, the latter all in Phase~1.
+
+\paragraph{Generation settings.}
+Both local and cloud requests specified a temperature of 0; no random seed was set. The output limit per call was 1,024 tokens in Phase~1 and 1,200 tokens in Phase~2, except that the \texttt{B2-LLM} routing call was limited to 8 tokens. The local models were pulled with their default Ollama tags, \texttt{qwen2.5:7b-instruct} and \texttt{llama3.1:8b}, both of which Ollama lists as Q4\_K\_M quantization. The earlier pilot recorded Q4\_K\_M for \texttt{qwen2.5:7b-instruct}; quantization was not recorded separately during the main runs. The harness did not set the local context length, so Ollama used its default, whose value was not recorded. The logs do not record quantization for the cloud models.
+
+\paragraph{API Spend Reconciliation.}
+Across the All-120 benchmark tables (Table~\ref{tab:all120}), logged OpenRouter costs sum to \textbf{\$8.1481} (\$3.4196 across all 10 Pair~1 baselines + \$4.7285 across all 7 Pair~2 baselines). Adding \textbf{\$1.3145} from our earlier 40-prompt starter pilot (400 rows, \texttt{results\_starter40\_qwen7b\_combined.jsonl}) brings total logged experiment spend to \textbf{\$9.4626}, matching the \textbf{\$9.497} OpenRouter account billing total within \$0.034 (accounted for by initial connectivity smoke tests). The later Phase~2 ablations (Section~\ref{sec:phase2}) added \textbf{\$3.1147} (\$1.0387 Pair~1 + \$2.0759 Pair~2) across 600 further Test-100 executions, bringing total logged experiment spend to \textbf{\$12.5773}.
+
+\paragraph{Statistical Protocol.}
+We report Test-100 as our primary evaluation split (with All-120 and Dev-20 in Appendix~\ref{app:splits}). Proportions include 95\% Wilson score confidence intervals~\cite{wilson1927probable}. For pairwise pass-rate comparisons on Test-100, we use exact two-sided McNemar binomial tests~\cite{mcnemar1947note} over discordant pairs. We designate \texttt{B3-v3} vs.\ \texttt{B1} (local-only) and \texttt{B3-v3} vs.\ \texttt{B0} (cloud-only) as our two \emph{primary} planned comparisons; all remaining pairwise McNemar tests in Table~\ref{tab:mcnemar} are reported as \emph{exploratory} (unadjusted for multiple comparisons).
+
+All comparisons in this paper are treated as exploratory. A non-significant McNemar test is not evidence that two policies are equivalent; we therefore also report observed paired differences with percentile bootstrap 95\% confidence intervals~\cite{efron1979bootstrap} (10,000 resamples of the 100 test items, paired by item). No non-inferiority margin was pre-specified.
+
+\section{Phase 1 Results}\label{sec:results}
+% =============================================================================
+
+\subsection{Main Test-100 Performance and End-to-End Cost Accounting}
+Tables~\ref{tab:pair1} and~\ref{tab:pair2} present the complete Test-100 results for Pair~1 and Pair~2, with \texttt{B4c}$^\dagger$ separated as an oracle diagnostic row, and Figure~\ref{fig:pareto} plots the Cost--Quality--Leakage trade-off.
+
+\begin{table}[H]
+\centering
+\caption{Pair~1 Test-100 results (\texttt{qwen2.5:7b-instruct} + \texttt{openai/gpt-4o}, $n=100$, 92 labeled sensitive tokens across 20 privacy prompts, 0 errors). $\dagger$ denotes the benchmark-label oracle scrub diagnostic.}
+\label{tab:pair1}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{lccccccr}
+\toprule
+\textbf{Policy} & \textbf{Pass \%} & \textbf{95\% Wilson CI} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 / p95 (s)} & \textbf{Leak Items} & \textbf{Leak Tokens} \\
+\midrule
+\texttt{B0} (Cloud only)      & 87.0\% & [79.0, 92.2] & 0.4495 &   0.0\% &  2.90 /  5.89 & 100.0\% (20/20) & 100.0\% (92/92) \\
+\texttt{B1} (Local only)      & 39.0\% & [30.0, 48.8] & 0.0000 & $-$100.0\% &  6.55 / 25.55 &   0.0\% (0/20)  &   0.0\% (0/92)  \\
+\texttt{B2} (Heuristic)       & 43.0\% & [33.7, 52.8] & 0.0936 & $-$79.2\%  &  4.04 / 21.57 &  40.0\% (8/20)  &  38.0\% (35/92) \\
+\texttt{B2-LLM} (LLM router)  & 82.0\% & [73.3, 88.3] & 0.3765 & $-$16.2\%  &  4.07 /  8.07 &  90.0\% (18/20) &  89.1\% (82/92) \\
+\texttt{B3} (Orig.\ hybrid)   & 46.0\% & [36.6, 55.7] & 0.1884 & $-$58.1\%  &  6.34 / 15.06 &  50.0\% (10/20) &  18.5\% (17/92) \\
+\texttt{B3-v2} (LLM redact)   & 70.0\% & [60.4, 78.1] & 0.3581 & $-$20.3\%  &  7.62 / 20.69 &  40.0\% (8/20)  &   9.8\% (9/92)  \\
+\textbf{\texttt{B3-v3} (+Regex)} & \textbf{72.0\%} & \textbf{[62.5, 79.9]} & \textbf{0.3563} & \textbf{$-$20.7\%} & \textbf{7.13 / 15.86} & \textbf{0.0\% (0/20)} & \textbf{0.0\% (0/92)} \\
+\texttt{B4a} (Aggr.\ local)   & 42.0\% & [32.8, 51.8] & 0.0640 & $-$85.8\%  &  6.71 / 25.62 &  60.0\% (12/20) &  26.1\% (24/92) \\
+\texttt{B4b} (Quality-first)  & 73.0\% & [63.6, 80.7] & 0.3909 & $-$13.1\%  &  3.17 / 17.05 & 100.0\% (20/20) & 100.0\% (92/92) \\
+\midrule
+\multicolumn{8}{l}{\emph{Oracle upper-bound diagnostic (uses ground-truth benchmark labels; not a deployable policy)}} \\
+\texttt{B4c}$^\dagger$ (3-step oracle) & 71.0\% & [61.5, 79.0] & 0.5642 & $+$25.5\%  & 17.34 / 36.76 &   0.0\% (0/20)  &   0.0\% (0/92)  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Pair~2 Test-100 results (\texttt{llama3.1:8b} + \texttt{anthropic/claude-sonnet-5.6}, $n=100$, 92 labeled sensitive tokens across 20 privacy prompts, 0 errors). $\dagger$ denotes the benchmark-label oracle scrub diagnostic.}
+\label{tab:pair2}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{lccccccr}
+\toprule
+\textbf{Policy} & \textbf{Pass \%} & \textbf{95\% Wilson CI} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 / p95 (s)} & \textbf{Leak Items} & \textbf{Leak Tokens} \\
+\midrule
+\texttt{B0} (Cloud only)      & 82.0\% & [73.3, 88.3] & 0.8310 &   0.0\% &  5.37 /  8.20 & 100.0\% (20/20) & 100.0\% (92/92) \\
+\texttt{B1} (Local only)      & 44.0\% & [34.7, 53.8] & 0.0000 & $-$100.0\% &  7.52 / 22.84 &   0.0\% (0/20)  &   0.0\% (0/92)  \\
+\texttt{B2} (Heuristic)       & 52.0\% & [42.3, 61.5] & 0.2002 & $-$75.9\%  &  6.95 / 19.32 &  40.0\% (8/20)  &  38.0\% (35/92) \\
+\texttt{B2-LLM} (LLM router)  & 77.0\% & [67.8, 84.2] & 0.6727 & $-$19.1\%  &  6.47 / 12.42 &  45.0\% (9/20)  &  44.6\% (41/92) \\
+\texttt{B3-v2} (LLM redact)   & 77.0\% & [67.8, 84.2] & 0.6569 & $-$20.9\%  & 11.11 / 23.44 &  80.0\% (16/20) &  71.7\% (66/92) \\
+\textbf{\texttt{B3-v3} (+Regex)} & \textbf{72.0\%} & \textbf{[62.5, 79.9]} & \textbf{0.6627} & \textbf{$-$20.3\%} & \textbf{11.30 / 21.57} & \textbf{65.0\% (13/20)} & \textbf{14.1\% (13/92)} \\
+\midrule
+\multicolumn{8}{l}{\emph{Oracle upper-bound diagnostic (uses ground-truth benchmark labels; not a deployable policy)}} \\
+\texttt{B4c}$^\dagger$ (3-step oracle) & 63.0\% & [53.2, 71.8] & 0.8798 & $+$5.9\%   & 16.62 / 25.90 &   0.0\% (0/20)  &   0.0\% (0/92)  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig1_pareto.pdf}
+  \caption{Cost--Quality--Leakage trade-off on Test-100 across Pair~1 (left) and Pair~2 (right). Marker color encodes PII token leakage (green = 0\%, red = 100\%); vertical bars show 95\% Wilson confidence intervals. SplitRoute \texttt{B3-v3} (star) achieves 72.0\% pass at $\sim$20\% lower cloud API cost than \texttt{B0}, whereas \texttt{B4c}$^\dagger$ (diamond) is plotted as a separate oracle-scrub diagnostic that achieves 0\% leakage at higher API cost (+5.9\% to +25.5\% vs.\ \texttt{B0}) and 16.6--17.3\,s median latency.}
+  \label{fig:pareto}
+\end{figure}
+
+Four cross-model patterns emerge from Tables~\ref{tab:pair1} and~\ref{tab:pair2}:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Consistent accuracy and API savings for \texttt{B3-v3}, with a clear latency trade-off.} Across both model pairs, \texttt{B3-v3} achieves an identical \textbf{72.0\%} Test-100 pass rate ([62.5\%, 79.9\%]) at \textbf{$-$20.7\%} (Pair~1) and \textbf{$-$20.3\%} (Pair~2) lower cloud API cost than \texttt{B0}. Compared to local-only \texttt{B1}, \texttt{B3-v3} lifts accuracy by +33.0~pp on Pair~1 (35 vs.\ 2 discordant items, exact McNemar $p = 1.0245 \times 10^{-8} < 10^{-7}$) and +28.0~pp on Pair~2 (29 vs.\ 1, $p = 5.77 \times 10^{-8} < 10^{-7}$). However, \texttt{B3-v3} still trails cloud-only \texttt{B0} by 15.0~pp on Pair~1 ($p = 0.0026$) and 10.0~pp on Pair~2 ($p = 0.0309$), and sequential local--cloud execution increases median latency from 2.90\,s to 7.13\,s (p95: 5.89\,s $\to$ 15.86\,s) on Pair~1 and from 5.37\,s to 11.30\,s (p95: 8.20\,s $\to$ 21.57\,s) on Pair~2.
+  \item \textbf{Local compute cost vs.\ API savings.} Per 100 test prompts, \texttt{B3-v3}'s cloud API savings are \textbf{\$0.0932} on Pair~1 and \textbf{\$0.1683} on Pair~2, but measured local GPU time is substantial (522.4\,s active on Pair~1 and 719.4\,s on Pair~2). Section~\ref{sec:cost} and Appendix~\ref{app:cost} give the end-to-end accounting, including GPU rental; API savings alone do not imply total savings.
+  \item \textbf{Whole-prompt routing cannot enforce identifier boundaries.} \texttt{B2-LLM} attains strong pass rates (82.0\% on Pair~1, 77.0\% on Pair~2) but forwards 18/20 privacy prompts on Pair~1 (89.1\% token leakage) and 9/20 on Pair~2 (44.6\% token leakage) verbatim to the cloud. Rule-based whole-prompt routing (\texttt{B2}) leaks 38.0\% of tokens while scoring only 43.0\%--52.0\%.
+  \item \textbf{Trade-off against the unconditional oracle diagnostic (\texttt{B4c}$^\dagger$).} Because \texttt{B4c}$^\dagger$ uses ground-truth labels to enforce 0\% verbatim leakage on both pairs (whereas Pair~2 \texttt{B3-v3} leaks 13 person names), \texttt{B3-v3} does \emph{not} dominate \texttt{B4c}$^\dagger$ across all objectives. Rather, \texttt{B4c}$^\dagger$ illustrates the operational penalty of unconditional 3-step wrapping: +25.5\% (Pair~1) and +5.9\% (Pair~2) \emph{higher} cloud API spend than \texttt{B0}, 16.6--17.3\,s median latency, 1,130--1,567\,s of active local GPU time per 100 prompts, and lower pass rate on Pair~2 (63.0\% vs.\ 72.0\%) due to local safety refusals.
+\end{enumerate}
+
+\subsection{Paired Statistical Significance (McNemar Exact Tests)}
+Table~\ref{tab:mcnemar} summarizes paired exact two-sided McNemar tests on Test-100. For our two \emph{primary} planned comparisons, \texttt{B3-v3} strongly outperforms local-only \texttt{B1} on both pairs ($p < 10^{-7}$; exact $1.0245 \times 10^{-8}$ on Pair~1 and $5.774 \times 10^{-8}$ on Pair~2), while trailing cloud-only \texttt{B0} ($p = 0.0026$ on Pair~1, $p = 0.0309$ on Pair~2) primarily because 36\% of prompts stay local (including 19/20 \texttt{code\_format} items). Among \emph{exploratory} comparisons (unadjusted for multiple testing), \texttt{B3-v3} also outperforms heuristic \texttt{B2} ($p < 10^{-6}$ on Pair~1; $p = 0.000325$ on Pair~2) and unmodified \texttt{B3} ($p < 10^{-6}$ on Pair~1), while showing no significant difference vs.\ \texttt{B3-v2} ($p = 0.7266$ on Pair~1; $p = 0.0625$ on Pair~2 with 0 vs.\ 5 discordant items).
+
+\begin{table}[H]
+\centering
+\caption{Paired exact two-sided McNemar tests on Test-100 ($n = 100$). Top block: primary planned comparisons; bottom block: exploratory comparisons (unadjusted for multiple testing). $a\text{-only}$ / $b\text{-only}$ denote discordant item counts.}
+\label{tab:mcnemar}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{lrrr|rrr}
+\toprule
+ & \multicolumn{3}{c|}{\textbf{Pair 1 (\texttt{qwen2.5:7b} + \texttt{gpt-4o})}} & \multicolumn{3}{c}{\textbf{Pair 2 (\texttt{llama3.1:8b} + \texttt{sonnet-5.6})}} \\
+\textbf{Comparison ($a$ vs.\ $b$)} & $a\text{-only}$ & $b\text{-only}$ & \textbf{$p$-value} & $a\text{-only}$ & $b\text{-only}$ & \textbf{$p$-value} \\
+\midrule
+\multicolumn{7}{l}{\emph{Primary planned comparisons}} \\
+\texttt{B3-v3} vs.\ \texttt{B0}     &  4 & 19 & 0.0026 &  4 & 14 & 0.0309 \\
+\texttt{B3-v3} vs.\ \texttt{B1}     & 35 &  2 & $<10^{-7}$ ($1.02\times 10^{-8}$) & 29 &  1 & $<10^{-7}$ ($5.77\times 10^{-8}$) \\
+\midrule
+\multicolumn{7}{l}{\emph{Exploratory comparisons (unadjusted)}} \\
+\texttt{B3-v3} vs.\ \texttt{B2}     & 31 &  2 & $<10^{-6}$ & 25 &  5 & 0.000325 \\
+\texttt{B3-v3} vs.\ \texttt{B2-LLM} &  3 & 13 & 0.0213 &  5 & 10 & 0.3018 \\
+\texttt{B3-v3} vs.\ \texttt{B3-v2}  &  5 &  3 & 0.7266 &  0 &  5 & 0.0625 \\
+\texttt{B3-v3} vs.\ \texttt{B4c}$^\dagger$ & 13 & 12 & 1.0000 & 23 & 14 & 0.1877 \\
+\texttt{B3-v3} vs.\ \texttt{B3}     & 28 &  2 & $<10^{-6}$ & \multicolumn{3}{c}{---} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cross-Model PII Leakage and Exact Pass-Without-Leak Breakdown}
+Figure~\ref{fig:pii}, Table~\ref{tab:pii_types}, and Table~\ref{tab:priv_joint} expose both token-level and request-level privacy behavior across the 20 Test-100 \texttt{privacy\_redact\_reason} prompts.
+
+On Pair~1 (\texttt{qwen2.5:7b-instruct}), local LLM redaction alone (\texttt{B3-v2}) catches all 20 person names, 20 phones, and 20 emails, leaking 8 alphanumeric IDs and 1 street address (9/92 = 9.8\% of tokens; 8/16 cloud-routed prompts). \texttt{B3-v3}'s generic regex gate eliminates all 9, with \textbf{no observed verbatim disclosure of annotated identifiers} (0/92 tokens; 0/20 prompts, 95\% Wilson CI [0.0\%, 16.1\%]; 0/16 cloud-routed prompts) and passing \textbf{16/20 (80.0\%)} privacy prompts cleanly without a leak (vs.\ 10/20 for \texttt{B1} and 9/20 for \texttt{B3-v2}). Note that 4/20 privacy prompts are classified \texttt{light} and remain local-only under both \texttt{B3-v2} and \texttt{B3-v3}.
+
+On Pair~2 (\texttt{llama3.1:8b}), local LLM redaction alone (\texttt{B3-v2}) fails broadly, leaking \textbf{66/92 tokens (71.7\%)} across every PII class and exposing identifiers on \textbf{16/16 (100.0\%)} cloud-routed privacy requests (leaving only 2/20 passing without a leak). Inserting \texttt{B3-v3}'s deterministic regex gate eliminates \textbf{100\% of verbatim matches to the 72 structured identifiers} (0/25 IDs, 0/20 phones, 0/20 emails, 0/7 street addresses), cutting token leakage by 57.6 percentage points to \textbf{13/92 (14.1\%)}. However, request-level accounting reveals the practical severity of those 13 unprefixed person-name leaks: they span \textbf{13/20 privacy prompts (65.0\%)}---\textbf{13/16 (81.25\%)} of the privacy requests that actually reached the cloud. Consequently, on Pair~2 \texttt{B3-v3} passes only \textbf{5/20 (25.0\%)} privacy prompts without a leak (10 passed with a leak, 2 failed cleanly, 3 failed with a leak), falling \emph{below} local-only \texttt{B1}'s \textbf{8/20 (40.0\%)}. This joint metric makes concrete why regex-only gating is insufficient on weaker local redactors.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig2_pii_leakage.pdf}
+  \caption{Cross-model PII token leakage on Test-100 (92 labeled sensitive tokens). (a) Overall token leakage across policies and the \texttt{B4c}$^\dagger$ oracle diagnostic. (b) Token-type breakdown comparing \texttt{B3-v2} vs.\ \texttt{B3-v3}: the generic regex gate eliminates 100\% of structured PII across both local models, leaving only unprefixed person names (13/92) on \texttt{llama3.1:8b}.}
+  \label{fig:pii}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Test-100 verbatim PII tokens leaked to the cloud by token type (92 total: 20 names, 25 IDs, 20 phones, 20 emails, 7 addresses).}
+\label{tab:pii_types}
+\small
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{Person (20)} & \textbf{ID (25)} & \textbf{Phone (20)} & \textbf{Email (20)} & \textbf{Address (7)} & \textbf{Total (92)} \\
+\midrule
+\multirow{6}{*}{Pair 1}
+ & \texttt{B2}     &  8 &  9 &  8 &  8 & 2 & 35 (38.0\%) \\
+ & \texttt{B2-LLM} & 18 & 23 & 18 & 18 & 5 & 82 (89.1\%) \\
+ & \texttt{B3}     & 10 &  7 &  0 &  0 & 0 & 17 (18.5\%) \\
+ & \texttt{B3-v2}  &  0 &  8 &  0 &  0 & 1 &  9 (9.8\%)  \\
+ & \textbf{\texttt{B3-v3}} & \textbf{0} & \textbf{0} & \textbf{0} & \textbf{0} & \textbf{0} & \textbf{0 (0.0\%)} \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 0 & 0 & 0 & 0 & 0 & 0 (0.0\%) \\
+\midrule
+\multirow{5}{*}{Pair 2}
+ & \texttt{B2}     &  8 &  9 &  8 &  8 & 2 & 35 (38.0\%) \\
+ & \texttt{B2-LLM} &  9 & 11 &  9 &  9 & 3 & 41 (44.6\%) \\
+ & \texttt{B3-v2}  & 13 & 21 & 14 & 14 & 4 & 66 (71.7\%) \\
+ & \textbf{\texttt{B3-v3}} & \textbf{13} & \textbf{0} & \textbf{0} & \textbf{0} & \textbf{0} & \textbf{13 (14.1\%)} \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 0 & 0 & 0 & 0 & 0 & 0 (0.0\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Exact 2$\times$2 joint task-pass and verbatim-leakage counts on the 20 Test-100 \texttt{privacy\_redact\_reason} prompts, plus conditional leak rate over cloud-routed privacy requests. Under \texttt{B3-v2}/\texttt{B3-v3}, 4/20 prompts stay local and 16/20 route to the cloud.}
+\label{tab:priv_joint}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrc}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{Pass, No Leak} & \textbf{Pass, Leak} & \textbf{Fail, No Leak} & \textbf{Fail, Leak} & \textbf{Cloud Leak / Routed} & \textbf{Item Leak CI} \\
+\midrule
+\multirow{10}{*}{Pair 1}
+ & \texttt{B0}             &  0 (0.0\%)  & 20 &  0 & 0 & 20/20 (100.0\%) & [83.9, 100.0] \\
+ & \texttt{B1}             & 10 (50.0\%) &  0 & 10 & 0 &  0/0  (---)     & [0.0, 16.1] \\
+ & \texttt{B2}             &  6 (30.0\%) &  6 &  6 & 2 &  8/8  (100.0\%) & [21.9, 61.3] \\
+ & \texttt{B2-LLM}         &  1 (5.0\%)  & 17 &  1 & 1 & 18/18 (100.0\%) & [69.9, 97.2] \\
+ & \texttt{B3}             &  6 (30.0\%) &  7 &  4 & 3 & 10/12 (83.3\%)  & [29.9, 70.1] \\
+ & \texttt{B3-v2}          &  9 (45.0\%) &  7 &  3 & 1 &  8/16 (50.0\%)  & [21.9, 61.3] \\
+ & \textbf{\texttt{B3-v3}} & \textbf{16 (80.0\%)} & \textbf{0} & \textbf{4} & \textbf{0} & \textbf{0/16 (0.0\%)} & \textbf{[0.0, 16.1]} \\
+ & \texttt{B4a}            &  4 (20.0\%) &  9 &  4 & 3 & 12/12 (100.0\%) & [38.7, 78.1] \\
+ & \texttt{B4b}            &  0 (0.0\%)  & 17 &  0 & 3 & 20/20 (100.0\%) & [83.9, 100.0] \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 17 (85.0\%) & 0 & 3 & 0 & 0/20 (0.0\%) & [0.0, 16.1] \\
+\midrule
+\multirow{7}{*}{Pair 2}
+ & \texttt{B0}             &  0 (0.0\%)  & 17 &  0 & 3 & 20/20 (100.0\%) & [83.9, 100.0] \\
+ & \texttt{B1}             &  8 (40.0\%) &  0 & 12 & 0 &  0/0  (---)     & [0.0, 16.1] \\
+ & \texttt{B2}             &  4 (20.0\%) &  6 &  8 & 2 &  8/8  (100.0\%) & [21.9, 61.3] \\
+ & \texttt{B2-LLM}         &  6 (30.0\%) &  7 &  5 & 2 &  9/9  (100.0\%) & [25.8, 65.8] \\
+ & \texttt{B3-v2}          &  2 (10.0\%) & 14 &  2 & 2 & 16/16 (100.0\%) & [58.4, 91.9] \\
+ & \textbf{\texttt{B3-v3}} & \textbf{5 (25.0\%)} & \textbf{10} & \textbf{2} & \textbf{3} & \textbf{13/16 (81.25\%)} & \textbf{[43.3, 81.9]} \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 13 (65.0\%) & 0 & 7 & 0 & 0/20 (0.0\%) & [0.0, 16.1] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Per-Category Pass Rates and Routing Distribution}
+Figure~\ref{fig:heatmap} shows per-category Test-100 pass rates for both pairs. Under \texttt{B3-v2} and \texttt{B3-v3}, Classifier~v2 routes exactly \textbf{36/100} Test-100 items locally and \textbf{64/100} through the hybrid local--cloud path (0 direct cloud-only); on the 20 privacy items, 4 stay local-only and 16 execute via the hybrid path with the regex gate active, while the remaining 48 hybrid items take the non-privacy bypass.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig3_category_heatmap.pdf}
+  \caption{Per-category Test-100 pass rates (20 prompts per category) for Pair~1 (left) and Pair~2 (right). \texttt{B3-v3} (orange outline) nears cloud-only \texttt{B0} on \texttt{extract\_reason} (80--90\%) and \texttt{summarize\_synthesize} (65--85\%), while \texttt{B4c}$^\dagger$ collapses to 20\% on \texttt{extract\_reason} under \texttt{llama3.1:8b} (dashed red cell).}
+  \label{fig:heatmap}
+\end{figure}
+
+Category-level behavior explains where hybrid routing succeeds and where residual gaps lie:
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{\texttt{extract\_reason}:} Local-only \texttt{B1} fails severely (10.0\% on Pair~1, 20.0\% on Pair~2). Unmodified \texttt{B3} also failed (5.0\% on Pair~1) because Classifier~v1 misclassified all 20 items as \texttt{light}. Classifier~v2 + fact-preserving extraction lifts \texttt{B3-v3} to \textbf{80.0\%} on Pair~1 and \textbf{90.0\%} on Pair~2, nearly matching \texttt{B0} (90.0\% and 95.0\%).
+  \item \textbf{\texttt{privacy\_redact\_reason}:} Raw task accuracy for \texttt{B3-v3} is \textbf{80.0\%} on Pair~1 and \textbf{75.0\%} on Pair~2 (vs.\ 50.0\% and 40.0\% for \texttt{B1}), but as Table~\ref{tab:priv_joint} shows, clean pass-without-leak rate is 80.0\% on Pair~1 versus only 25.0\% on Pair~2.
+  \item \textbf{\texttt{code\_format}:} Because 19/20 code prompts have no external document and short prompt length, Classifier~v2 routes most of them locally, capping \texttt{B3-v3} at 50.0\%--55.0\% vs.\ \texttt{B0}'s 70.0\%--80.0\%. On the 16 unit-tested code items in Pair~2, \texttt{B3-v3} passes 43.8\% unit tests (75.0\% format-valid) vs.\ \texttt{B0}'s 75.0\% unit tests (87.5\% format-valid).
+\end{itemize}
+
+% =============================================================================
+
+\section{Error Analysis and Privacy Failure Modes}\label{sec:errors}
+% =============================================================================
+
+Inspecting step traces across both pairs reveals four concrete findings with direct engineering implications:
+
+\paragraph{1. False-Positive Local Safety Refusals in Unconditional Redaction (\texttt{B4c}$^\dagger$).}
+On Pair~2, \texttt{B4c}$^\dagger$ dropped to 20.0\% on \texttt{extract\_reason} (16/20 failures). Trace inspection shows that on \textbf{15 of 20} \texttt{extract\_reason} test prompts (and \textbf{51 of 120} across All-120), \texttt{llama3.1:8b}'s step-1 local redaction refused benign analytical tables (fleet trip sheets, freight carrier quotes) with responses such as \emph{\textquotedblleft I cannot provide information that could be used to access personal data.\textquotedblright} The cloud model then received only the refusal string and could not compute the answer. By contrast, \texttt{B3-v3} appends the redaction clause \emph{only} when \texttt{privacy\_requested} is detected, avoiding blanket refusals and achieving 90.0\% on the exact same \texttt{extract\_reason} prompts.
+
+\paragraph{2. Unprefixed Person Names Under Weaker Local Redactors.}
+In Pair~2 \texttt{B3-v3}, all 13 Test-100 leaks (and 17/17 All-120 leaks) were unprefixed person names (e.g., \texttt{Anika Verma}, \texttt{Devraj Pillai}, \texttt{Tomasz Zielinski}, \texttt{Mei-Ling Zhou}). Because generic regexes can safely match labeled names (\texttt{Patient: X}) and titled names (\texttt{Dr.\ X}) without corrupting ordinary capitalized nouns (company names, cities, product tiers), purely regex-based scrubbing hits a principled precision/recall wall on free-text person names. Notably, \texttt{B4c}$^\dagger$'s oracle scrubber also had to intervene on 13/20 Test-100 items (60 tokens) in Pair~1 and 3/20 items (6 tokens) in Pair~2, confirming that relying on a 7B--8B LLM alone for PII redaction left verbatim identifiers in the notes.
+
+\paragraph{3. Why Pair~2 \texttt{B3-v3} Trailed \texttt{B3-v2} by 5 Prompts (Log Audit).}
+On Pair~2 Test-100, \texttt{B3-v2} passed 77/100 prompts while \texttt{B3-v3} passed 72/100 (0 vs.\ 5 discordant pairs, $p = 0.0625$), with 4 of the 5 drops occurring outside the privacy category (\texttt{CA-20}, \texttt{ER-05}, \texttt{SS-18}, \texttt{SS-20}) and only 1 inside (\texttt{PR-24}). Auditing the saved execution traces confirms that the regex scrub gate was explicitly \textbf{OFF} (\texttt{privacy scrub gate off}) on all four non-privacy items (\texttt{CA-20}, \texttt{ER-05}, \texttt{SS-18}, \texttt{SS-20}): no payload was modified by \texttt{GenericPIIScrubber}. Those four flips are pure run-to-run LLM sampling variance between independent live runs, not false-positive filter interference. Only \texttt{PR-24} had the gate active.
+
+\paragraph{4. Re-hydration Overhead vs.\ Deterministic Placeholder Restoration.}
+In \texttt{B4c}$^\dagger$, step-3 uses an extra local LLM call to re-hydrate anonymized answers, adding latency and occasionally dropping or distorting computed numbers. In \texttt{B3-v3}, deterministic in-memory restoration of placeholders introduced by \texttt{GenericPIIScrubber} is designed to avoid LLM re-hydration errors, but \texttt{B3-v3} never exercised it on this benchmark (0 of 120 items on each pair). Its gate runs only on requests that ask for redaction, and restoration is disabled for those requests. Deterministic restoration was exercised only under \texttt{B3-v4-auto}, on 7 non-privacy Test-100 items per pair; it changed the final answer on 4 items (Pair 1) and 5 items (Pair 2). The two approaches to restoration were not compared experimentally.
+
+% =============================================================================
+
+\section{Phase 2 Ablations: Local NER, Full-Prompt Redaction, and Always-On Scanning}
+\label{sec:phase2}
+% =============================================================================
+
+The limitations discussion after Phase~1 posed three follow-up hypotheses: adding local named-entity recognition (NER) to the regex gate (\texttt{B3-v4}), comparing local extraction against matched full-prompt redaction, and comparing intent-triggered against always-on scrubbing. Phase~2 tests all three on the same Test-100 split and both model pairs (600 new live executions, 0 errors). We refer to the earlier Test-100 evaluation in Section~5 as Phase~1. \texttt{B4c}$^\dagger$ remains an oracle diagnostic throughout and is not treated as a deployable policy.
+
+\subsection{Phase 2 Design}
+\label{sec:phase2_design}
+
+\paragraph{Local NER stage.}
+The regex gate of \texttt{B3-v3} (\texttt{GenericPIIScrubber}, Appendix~B) is extended with a local CPU NER pass using spaCy. After the regex stage, existing placeholders are protected and spaCy \texttt{PERSON} spans are replaced with \texttt{[PERSON\_n]}; a generic structural guard keeps only spans of 1--4 title-cased alphabetic words with no digits and no all-caps acronyms. The NER model was chosen strictly on Dev-20: \texttt{en\_core\_web\_md} recovered 4/4 labeled person names in the Dev-20 privacy contexts, versus 2/4 for \texttt{en\_core\_web\_sm}, and flagged at least one \texttt{PERSON} span on 1/16 non-privacy Dev-20 items, versus 4/16 for \texttt{sm}. Median CPU NER time in the Dev-20 offline dry run was about 12--13\,ms per call.
+
+\paragraph{Three new baselines.}
+All three reuse Classifier~v2, so the same 36/100 Test-100 items stay local and the same 64/100 go to the cloud (verified identical routing across the three baselines on both pairs).
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+  \item \texttt{B3-v4} (\emph{NER + regex on local notes}): \texttt{B3-v3} intent-gated routing, with the hybrid regex+NER scrub applied to the local model's outbound notes when \texttt{privacy\_requested} is true.
+  \item \texttt{B\_fp\_v4} (\emph{matched full-prompt redaction}): items that Classifier~v2 keeps local are answered locally as before; every cloud-routed item skips local extraction, and the full original prompt and source material are sent straight to $M_{\text{cld}}$, scrubbed by the same regex+NER gate when \texttt{privacy\_requested} is true. This isolates the contribution of local extraction from that of redaction.
+  \item \texttt{B3-v4-auto} (\emph{always-on outbound scan}): identical to \texttt{B3-v4}, except the regex+NER scan runs on \emph{every} cloud-bound payload regardless of the intent trigger. This ablates the automatic trigger.
+\end{itemize}
+
+\paragraph{Infrastructure, pricing, and comparability.}
+Phase~2 local inference ran on a rented RunPod NVIDIA RTX~4090, whereas Phase~1 ran on an NVIDIA L4. Latency is therefore comparable \emph{within} Phase~2 (among \texttt{B3-v4}, \texttt{B\_fp\_v4}, and \texttt{B3-v4-auto}) but not against Phase~1 rows; pass rates, costs, and leakage do not depend on this hardware change. Cloud calls again went through OpenRouter, with costs taken from OpenRouter's reported \texttt{usage.cost}: \texttt{openai/gpt-4o} at \$2.50/\$10.00 and \texttt{anthropic/claude-sonnet-5.6} at \$2.00/\$10.00 per 1M input/output tokens. Phase~2 API spend was \textbf{\$3.1147} (\$1.0387 Pair~1 + \$2.0759 Pair~2). Adding this to the \$9.4626 logged before Phase~2 gives \textbf{\$12.5773} in logged experiment spend.
+
+\subsection{Main Phase 2 Results}
+Tables~\ref{tab:p2_pair1} and~\ref{tab:p2_pair2} report Test-100 results. Phase~1 rows (\texttt{B0}, \texttt{B3-v3}, \texttt{B4c}$^\dagger$) are repeated for reference and are unchanged from Section~5.
+
+\begin{table}[H]
+\centering
+\caption{Phase 2 ablations, Pair~1 Test-100 (\texttt{qwen2.5:7b-instruct} + \texttt{openai/gpt-4o}, $n=100$, 0 errors). $^\ddagger$ Phase~1 rows, whose latency was measured on an L4 GPU; Phase~2 rows ran on an RTX~4090, so compare latency only within Phase~2. NER ms is the median/p95 CPU time per gated call.}
+\label{tab:p2_pair1}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lccccccr}
+\toprule
+\textbf{Policy} & \textbf{Pass \%} & \textbf{95\% Wilson CI} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 / p95 (s)} & \textbf{NER p50/p95 (ms)} & \textbf{Leak Tokens} \\
+\midrule
+\texttt{B0}$^\ddagger$ (Cloud only)        & 87.0\% & [79.0, 92.2] & 0.4495 &   0.0\% &  2.90 /  5.89 & --- & 100.0\% (92/92) \\
+\texttt{B3-v3}$^\ddagger$ (+Regex)         & 72.0\% & [62.5, 79.9] & 0.3563 & $-$20.7\% &  7.13 / 15.86 & --- &   0.0\% (0/92) \\
+\midrule
+\texttt{B3-v4} (+NER notes)          & 71.0\% & [61.5, 79.0] & 0.3555 & $-$20.9\% &  4.73 /  8.77 & 26.5 / 37.4 &   0.0\% (0/92) \\
+\textbf{\texttt{B\_fp\_v4} (full-prompt)} & \textbf{75.0\%} & \textbf{[65.7, 82.5]} & \textbf{0.3268} & \textbf{$-$27.3\%} & \textbf{2.99 / 5.61} & \textbf{19.6 / 26.5} & \textbf{0.0\% (0/92)} \\
+\texttt{B3-v4-auto} (always-on)       & 71.0\% & [61.5, 79.0] & 0.3564 & $-$20.7\% &  4.80 /  8.73 & 25.3 / 38.6 &   0.0\% (0/92) \\
+\midrule
+\texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 71.0\% & [61.5, 79.0] & 0.5642 & $+$25.5\% & 17.34 / 36.76 & --- &   0.0\% (0/92) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Phase 2 ablations, Pair~2 Test-100 (\texttt{llama3.1:8b} + \texttt{anthropic/claude-sonnet-5.6}, $n=100$, 0 errors). $^\ddagger$ Phase~1 rows (L4 GPU latency); compare latency only within Phase~2 (RTX~4090).}
+\label{tab:p2_pair2}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{lccccccr}
+\toprule
+\textbf{Policy} & \textbf{Pass \%} & \textbf{95\% Wilson CI} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 / p95 (s)} & \textbf{NER p50/p95 (ms)} & \textbf{Leak Tokens} \\
+\midrule
+\texttt{B0}$^\ddagger$ (Cloud only)        & 82.0\% & [73.3, 88.3] & 0.8310 &   0.0\% &  5.37 /  8.20 & --- & 100.0\% (92/92) \\
+\texttt{B3-v3}$^\ddagger$ (+Regex)         & 72.0\% & [62.5, 79.9] & 0.6627 & $-$20.3\% & 11.30 / 21.57 & --- &  14.1\% (13/92) \\
+\midrule
+\texttt{B3-v4} (+NER notes)          & 78.0\% & [68.9, 85.0] & 0.7287 & $-$12.3\% &  7.41 / 13.73 & 31.2 / 43.2 &   5.4\% (5/92) \\
+\textbf{\texttt{B\_fp\_v4} (full-prompt)} & \textbf{79.0\%} & \textbf{[70.0, 85.8]} & \textbf{0.6170} & \textbf{$-$25.8\%} & \textbf{4.05 / 8.89} & \textbf{20.9 / 27.0} & \textbf{0.0\% (0/92)} \\
+\texttt{B3-v4-auto} (always-on)       & 76.0\% & [66.8, 83.3] & 0.7303 & $-$12.1\% &  7.29 / 13.59 & 31.1 / 45.5 &   5.4\% (5/92) \\
+\midrule
+\texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 63.0\% & [53.2, 71.8] & 0.8798 &  $+$5.9\% & 16.62 / 25.90 & --- &   0.0\% (0/92) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig5_phase2_ablations.pdf}
+  \caption{Phase 2 ablations on Test-100 for Pair~1 (left) and Pair~2 (right). Top: pass rate with 95\% Wilson confidence intervals; bar colour encodes verbatim token leakage (green = 0/92, red = 92/92). Bottom: cloud API cost relative to \texttt{B0}. The shaded band marks the three Phase~2 baselines. \texttt{B\_fp\_v4} (full-prompt regex+NER scrub, no local extraction) has the highest pass rate, the lowest cost, and 0/92 leakage among the deployable hybrid policies on both pairs.}
+  \label{fig:phase2}
+\end{figure}
+
+Three patterns stand out:
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Matched full-prompt redaction matched local extraction on accuracy, with lower cost and latency.} On Pair~1, \texttt{B\_fp\_v4} scored 75.0\% versus 71.0\% for \texttt{B3-v4} (+4~pp) and 72.0\% for \texttt{B3-v3}; on Pair~2 it scored 79.0\% versus 78.0\% (+1~pp) and 72.0\%. It was also the cheapest hybrid policy: $-$27.3\% versus \texttt{B0} on Pair~1 (\$0.3268) and $-$25.8\% on Pair~2 (\$0.6170), compared with $-$20.9\% and $-$12.3\% for \texttt{B3-v4}. Within Phase~2, its median latency was 2.99\,s versus 4.73\,s for \texttt{B3-v4} on Pair~1 ($-$37\%) and 4.05\,s versus 7.41\,s on Pair~2 ($-$45\%). It leaked 0/92 tokens on both pairs. The cost gap is consistent with payload size: \texttt{B\_fp\_v4} sent 18,738 cloud input tokens on Pair~1 and 28,987 on Pair~2, versus 25,436 and 52,079 for \texttt{B3-v4}, because the hybrid path forwards the original request \emph{plus} the local notes. \texttt{B\_fp\_v4} also ran the local model only on the 36 local-only items (36 local calls, 48.1\,s and 65.8\,s of local model time per 100 prompts) versus 114 local calls for \texttt{B3-v4} (191.4\,s and 280.0\,s).
+  \item \textbf{Adding NER to local notes helped Pair~2 privacy only partially.} \texttt{B3-v4} cut Pair~2 token leakage from 13/92 (\texttt{B3-v3}) to 5/92 and raised clean privacy passes from 5/20 to 12/20, but did not reach zero (Section~\ref{sec:phase2_maps}). On Pair~1, where \texttt{B3-v3} already leaked nothing, \texttt{B3-v4} stayed at 0/92 with 16/20 clean passes.
+  \item \textbf{Always-on scanning changed accuracy little but introduced false masks} (Section~\ref{sec:phase2_fp}): 71.0\% on Pair~1 (same as \texttt{B3-v4}) and 76.0\% on Pair~2 ($-$2~pp), with the same privacy outcome as \texttt{B3-v4} on both pairs.
+\end{enumerate}
+
+\paragraph{Exploratory paired tests and bootstrap intervals.}
+Table~\ref{tab:p2_mcnemar} reports exact two-sided McNemar tests computed from the saved per-item results, and Table~\ref{tab:boot} adds paired percentile bootstrap 95\% confidence intervals for the difference in pass rate (10,000 resamples of items, paired). These comparisons are exploratory and unadjusted for multiple testing. With $n = 100$, none of the Phase~2 accuracy differences between hybrid policies is statistically significant: \texttt{B\_fp\_v4} minus \texttt{B3-v4} is $+$4~pp on Pair~1 (bootstrap 95\% CI [$-$3, $+$11]~pp; McNemar $p = 0.3877$) and $+$1~pp on Pair~2 ([$-$5, $+$7]~pp; $p = 1.0000$). A non-significant test does not show that the policies are equivalent, and no non-inferiority margin was pre-specified, so we report the observed differences and their intervals only. The paired bootstrap intervals for the API cost difference exclude zero in favour of \texttt{B\_fp\_v4} on both pairs ([$-$\$0.0416, $-$\$0.0163] and [$-$\$0.1402, $-$\$0.0846] per 100 prompts vs.\ \texttt{B3-v4}), as do the intervals for the difference in median latency within Phase~2 ([$-$2.15, $-$1.32]\,s and [$-$4.48, $-$2.21]\,s). Because each configuration was run once, these intervals reflect variation across items, not across runs.
+
+\begin{table}[H]
+\centering
+\caption{Exploratory paired differences (\texttt{B\_fp\_v4} minus comparator) on Test-100 with percentile bootstrap 95\% CIs (10,000 resamples, paired by item). Cost is cloud API cost per 100 prompts. The p50 difference is the median end-to-end latency of \texttt{B\_fp\_v4} minus that of the comparator (not the median of per-item differences), compared within Phase~2; values in parentheses compare against Phase~1 runs on different hardware. In this table, including each bootstrap resample, the median is the upper of the two middle values (the 51st of 100 sorted values). The Phase~2 rows of Tables~\ref{tab:p2_pair1} and~\ref{tab:p2_pair2} use the lower middle value (the 50th), and their Phase~1 rows use the average of the two, so these differences need not equal the differences between the values shown there.}
+\label{tab:boot}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Pair} & \textbf{Comparison} & \textbf{Pass diff. (pp) [95\% CI]} & \textbf{Clean-success diff. (pp) [95\% CI]} & \textbf{API cost diff. (\$) [95\% CI]} & \textbf{p50 diff. (s) [95\% CI]} \\
+\midrule
+\multirow{3}{*}{Pair 1}
+ & \texttt{B\_fp\_v4} $-$ \texttt{B3-v4} & $+$4 [$-$3, $+$11] & $+$4 [$-$3, $+$11] & $-$0.0286 [$-$0.0416, $-$0.0163] & $-$1.73 [$-$2.15, $-$1.32] \\
+ & \texttt{B\_fp\_v4} $-$ \texttt{B3-v3}$^\ddagger$ & $+$3 [$-$4, $+$10] & $+$3 [$-$4, $+$10] & $-$0.0294 [$-$0.0421, $-$0.0169] & ($-$4.17) \\
+ & \texttt{B\_fp\_v4} $-$ \texttt{B0}$^\ddagger$ & $-$12 [$-$20, $-$5] & $+$8 [$-$2, $+$19] & $-$0.1227 [$-$0.1645, $-$0.0832] & ($+$0.10) \\
+\midrule
+\multirow{3}{*}{Pair 2}
+ & \texttt{B\_fp\_v4} $-$ \texttt{B3-v4} & $+$1 [$-$5, $+$7] & $+$5 [$-$2, $+$12] & $-$0.1117 [$-$0.1402, $-$0.0846] & $-$3.46 [$-$4.48, $-$2.21] \\
+ & \texttt{B\_fp\_v4} $-$ \texttt{B3-v3}$^\ddagger$ & $+$7 [0, $+$14] & $+$17 [+8, $+$26] & $-$0.0457 [$-$0.0704, $-$0.0218] & ($-$7.20) \\
+ & \texttt{B\_fp\_v4} $-$ \texttt{B0}$^\ddagger$ & $-$3 [$-$12, $+$6] & $+$14 [+3, $+$25] & $-$0.2140 [$-$0.2982, $-$0.1320] & ($-$1.25) \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Exploratory paired exact two-sided McNemar tests on Test-100 ($n=100$) for Phase 2 comparisons (unadjusted for multiple testing). $a$-only / $b$-only are discordant item counts.}
+\label{tab:p2_mcnemar}
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{lrrr|rrr}
+\toprule
+ & \multicolumn{3}{c|}{\textbf{Pair 1 (\texttt{qwen2.5:7b} + \texttt{gpt-4o})}} & \multicolumn{3}{c}{\textbf{Pair 2 (\texttt{llama3.1:8b} + \texttt{sonnet-5.6})}} \\
+\textbf{Comparison ($a$ vs.\ $b$)} & $a$-only & $b$-only & \textbf{$p$-value} & $a$-only & $b$-only & \textbf{$p$-value} \\
+\midrule
+\texttt{B3-v4} vs.\ \texttt{B\_fp\_v4}      & 4 & 8 & 0.3877 & 4 & 5 & 1.0000 \\
+\texttt{B3-v3} vs.\ \texttt{B3-v4}          & 3 & 2 & 1.0000 & 2 & 8 & 0.1094 \\
+\texttt{B3-v4} vs.\ \texttt{B3-v4-auto}     & 3 & 3 & 1.0000 & 3 & 1 & 0.6250 \\
+\texttt{B\_fp\_v4} vs.\ \texttt{B3-v3}      & 8 & 5 & 0.5811 & 10 & 3 & 0.0923 \\
+\texttt{B\_fp\_v4} vs.\ \texttt{B0}         & 2 & 14 & 0.0042 & 9 & 12 & 0.6636 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Privacy Outcomes of the Phase 2 Baselines}
+Table~\ref{tab:p2_priv} gives the joint pass/leak breakdown on the 20 Test-100 privacy prompts.
+
+\begin{table}[H]
+\centering
+\caption{Phase 2 privacy 2$\times$2 on the 20 Test-100 \texttt{privacy\_redact\_reason} prompts (92 labeled tokens). ``Clean'' means no verbatim leak to the cloud. Phase~1 rows are marked $^\ddagger$.}
+\label{tab:p2_priv}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{llrrrrrc}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{Pass, Clean} & \textbf{95\% CI} & \textbf{Pass, Leak} & \textbf{Fail, Clean} & \textbf{Fail, Leak} & \textbf{Tokens Leaked} \\
+\midrule
+\multirow{5}{*}{Pair 1}
+ & \texttt{B3-v3}$^\ddagger$        & 16 (80.0\%) & [58.4, 91.9] & 0 & 4 & 0 & 0/92 \\
+ & \texttt{B3-v4}                   & 16 (80.0\%) & [58.4, 91.9] & 0 & 4 & 0 & 0/92 \\
+ & \textbf{\texttt{B\_fp\_v4}}      & \textbf{17 (85.0\%)} & \textbf{[64.0, 94.8]} & \textbf{0} & \textbf{3} & \textbf{0} & \textbf{0/92} \\
+ & \texttt{B3-v4-auto}              & 15 (75.0\%) & [53.1, 88.8] & 0 & 5 & 0 & 0/92 \\
+ & \texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 17 (85.0\%) & [64.0, 94.8] & 0 & 3 & 0 & 0/92 \\
+\midrule
+\multirow{5}{*}{Pair 2}
+ & \texttt{B3-v3}$^\ddagger$        &  5 (25.0\%) & [11.2, 46.9] & 10 & 2 & 3 & 13/92 \\
+ & \texttt{B3-v4}                   & 12 (60.0\%) & [38.7, 78.1] &  4 & 3 & 1 &  5/92 \\
+ & \textbf{\texttt{B\_fp\_v4}}      & \textbf{18 (90.0\%)} & \textbf{[69.9, 97.2]} & \textbf{0} & \textbf{2} & \textbf{0} & \textbf{0/92} \\
+ & \texttt{B3-v4-auto}              & 12 (60.0\%) & [38.7, 78.1] &  4 & 3 & 1 &  5/92 \\
+ & \texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 13 (65.0\%) & [43.3, 81.9] & 0 & 7 & 0 & 0/92 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On Pair~2, \texttt{B3-v4} and \texttt{B3-v4-auto} leaked on 5/20 privacy prompts (95\% Wilson CI [11.2\%, 46.9\%]), i.e., 5/16 (31.2\%) of cloud-routed privacy prompts, and all 5 leaked tokens were person names. \texttt{B\_fp\_v4} leaked on 0/20 prompts ([0.0\%, 16.1\%]) on both pairs and reached 17/20 and 18/20 clean passes, matching the \texttt{B4c}$^\dagger$ oracle diagnostic on Pair~1 and exceeding it on Pair~2 (13/20) without using benchmark labels. With only 20 privacy items, these intervals are wide.
+
+
+\subsection{Leakage at Item and Identifier Level, with Intervals Conditional on Cloud Routing}
+\label{sec:leak_ci}
+Table~\ref{tab:leak_ci} reports verbatim disclosure at two levels: privacy items on which at least one annotated identifier appeared verbatim in a cloud payload, and annotated identifiers. For each level we give a 95\% Wilson interval over all 20 privacy items (or all 92 identifiers), and a second interval \emph{conditional on the request actually being sent to the cloud}. The conditional denominator is the number of privacy items routed to the cloud, or the number of annotated identifiers belonging to those items. Items kept local cannot disclose anything to the cloud, so the conditional interval describes the scrubbing step itself.
+
+\begin{table}[H]
+\centering
+\caption{Verbatim disclosure of annotated identifiers on the 20 Test-100 privacy prompts, at item and identifier level, with 95\% Wilson intervals. The first item and identifier columns cover all 20 privacy prompts and all 92 identifiers. ``Cond.'' and ``/ routed'' restrict the denominator to privacy requests actually sent to the cloud (items, or identifiers in those items). Intervals are in percent. Identifier-level intervals treat identifiers as independent, although they are clustered within items, so they are descriptive. $^\ddagger$ Phase~1 rows.}
+\label{tab:leak_ci}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccccccc}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \shortstack{\textbf{Items}\\\textbf{leaked}} & \textbf{Item CI} & \shortstack{\textbf{Items leaked}\\\textbf{/ routed}} & \shortstack{\textbf{Cond.}\\\textbf{item CI}} & \shortstack{\textbf{Identifiers}\\\textbf{leaked}} & \shortstack{\textbf{Identifier}\\\textbf{CI}} & \shortstack{\textbf{Identifiers leaked}\\\textbf{/ routed}} & \shortstack{\textbf{Cond.}\\\textbf{identifier CI}} \\
+\midrule
+\multirow{7}{*}{Pair 1}
+ & \texttt{B0}$^\ddagger$            & 20/20 & [83.9, 100.0] & 20/20 & [83.9, 100.0] & 92/92  & [96.0, 100.0] & 92/92 & [96.0, 100.0] \\
+ & \texttt{B3-v2}$^\ddagger$         & 8/20  & [21.9, 61.3]  & 8/16  & [28.0, 72.0]  & 9/92   & [5.2, 17.6] & 9/74 & [6.5, 21.5] \\
+ & \texttt{B3-v3}$^\ddagger$         & 0/20  & [0.0, 16.1]   & 0/16  & [0.0, 19.4]   & 0/92   & [0.0, 4.0] & 0/74 & [0.0, 4.9] \\
+ & \texttt{B3-v4}                    & 0/20  & [0.0, 16.1]   & 0/16  & [0.0, 19.4]   & 0/92   & [0.0, 4.0] & 0/74 & [0.0, 4.9] \\
+ & \textbf{\texttt{B\_fp\_v4}}      & \textbf{0/20} & \textbf{[0.0, 16.1]} & \textbf{0/16} & \textbf{[0.0, 19.4]} & \textbf{0/92}  & \textbf{[0.0, 4.0]} & \textbf{0/74} & \textbf{[0.0, 4.9]} \\
+ & \texttt{B3-v4-auto}               & 0/20  & [0.0, 16.1]   & 0/16  & [0.0, 19.4]   & 0/92   & [0.0, 4.0] & 0/74 & [0.0, 4.9] \\
+ & \texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 0/20 & [0.0, 16.1] & 0/20 & [0.0, 16.1] & 0/92  & [0.0, 4.0] & 0/92 & [0.0, 4.0] \\
+\midrule
+\multirow{7}{*}{Pair 2}
+ & \texttt{B0}$^\ddagger$            & 20/20 & [83.9, 100.0] & 20/20 & [83.9, 100.0] & 92/92  & [96.0, 100.0] & 92/92 & [96.0, 100.0] \\
+ & \texttt{B3-v2}$^\ddagger$         & 16/20 & [58.4, 91.9]  & 16/16 & [80.6, 100.0] & 66/92  & [61.8, 79.9] & 66/74 & [80.1, 94.4] \\
+ & \texttt{B3-v3}$^\ddagger$         & 13/20 & [43.3, 81.9]  & 13/16 & [57.0, 93.4]  & 13/92  & [8.4, 22.7] & 13/74 & [10.6, 27.8] \\
+ & \texttt{B3-v4}                    & 5/20  & [11.2, 46.9]  & 5/16  & [14.2, 55.6]  & 5/92   & [2.3, 12.1] & 5/74 & [2.9, 14.9] \\
+ & \textbf{\texttt{B\_fp\_v4}}      & \textbf{0/20} & \textbf{[0.0, 16.1]} & \textbf{0/16} & \textbf{[0.0, 19.4]} & \textbf{0/92}  & \textbf{[0.0, 4.0]} & \textbf{0/74} & \textbf{[0.0, 4.9]} \\
+ & \texttt{B3-v4-auto}               & 5/20  & [11.2, 46.9]  & 5/16  & [14.2, 55.6]  & 5/92   & [2.3, 12.1] & 5/74 & [2.9, 14.9] \\
+ & \texttt{B4c}$^\dagger$$^\ddagger$ (oracle) & 0/20 & [0.0, 16.1] & 0/20 & [0.0, 16.1] & 0/92  & [0.0, 4.0] & 0/92 & [0.0, 4.0] \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+The key reading is that zero observed disclosures is weak evidence at this sample size. For \texttt{B\_fp\_v4}, 0/20 privacy items is compatible with an item leak rate up to 16.1\%, and 0/16 cloud-routed privacy items with a conditional rate up to 19.4\%. At identifier level, 0/92 is compatible with up to 4.0\%, and 0/74 identifiers in cloud-routed items with up to 4.9\%. These are statements of \emph{no observed verbatim disclosure of annotated identifiers on this test set}, not of anonymization. Establishing an upper 95\% bound below 1\% with zero observed leaks would need about 381 independent cloud-routed privacy requests.
+
+\subsection{Why NER on Local Notes Still Leaked: Placeholder Maps and a Span-Guard Interaction}
+\label{sec:phase2_maps}
+Trace inspection explains why \texttt{B3-v4} reduced Pair~2 leakage from 13 to 5 tokens rather than to 0. On \textbf{10 of the 20} Pair~2 privacy items (\texttt{PR-03}, \texttt{PR-05}, \texttt{PR-06}, \texttt{PR-07}, \texttt{PR-08}, \texttt{PR-12}, \texttt{PR-15}, \texttt{PR-18}, \texttt{PR-21}, \texttt{PR-24}), \texttt{llama3.1:8b} redacted the notes but then appended a \emph{Placeholder Map} that wrote the original values back, e.g., \texttt{[PERSON\_1] = Anika Verma}, and on \texttt{PR-15} it even added the note that ``the placeholder map is only for reference and should not be included in the final notes.'' Because the notes are forwarded to the cloud, this map re-exposed identifiers that the redaction step had removed. The regex stage still caught the structured values in these maps (emails, phones, IDs, addresses), and NER caught the mapped names on 5 of the 10 items (\texttt{PR-08}, \texttt{PR-12}, \texttt{PR-18}, \texttt{PR-21}, \texttt{PR-24}). On the other 5 (\texttt{PR-03}, \texttt{PR-05}, \texttt{PR-06}, \texttt{PR-07}, \texttt{PR-15}), the mapped name reached the cloud: \texttt{Anika Verma}, \texttt{Farah Siddiqui}, \texttt{Nikhil Bansal}, \texttt{Sana Qureshi}, and \texttt{Tomasz Zielinski}.
+
+\paragraph{Why those five names escaped.}
+We re-ran the saved NER stage offline on the exact text it processed during the run (the regex-scrubbed cloud user message, with existing placeholders protected), using the same spaCy \texttt{en\_core\_web\_md} 3.8.0 model and pipeline settings, and reproduced the logged payloads exactly. spaCy labelled all five names as \texttt{PERSON}. The failure came from the span boundary together with the structural guard. In each of the five cases, the \texttt{PERSON} span extended past the name to include the line break and the bullet that starts the next list line (\texttt{Anika Verma\textbackslash n\textbullet}, \texttt{Farah Siddiqui\textbackslash n\textbullet}, \texttt{Nikhil Bansal\textbackslash n\textbullet}, \texttt{Sana Qureshi\textbackslash n*}, \texttt{Tomasz Zielinski\textbackslash n\textbullet}). The guard accepts only spans of 1--4 title-cased words, so it rejected these spans, and the names were left in place. On the five mapped items where NER succeeded, the span ended at the name or included only a trailing line break, which is removed by whitespace stripping (\texttt{Arjun Malhotra\textbackslash n}, \texttt{David Kowalski\textbackslash n}, \texttt{Mei-Ling Zhou\textbackslash n}), or the name was also recognised elsewhere in the notes (\texttt{Vikram Nair}), or the span ended at the name (\texttt{Hannah Lindqvist}). The five escaped names are mostly non-Anglo, but the logs point to list formatting, not to name origin, as the cause. On two of the five items the NER stage instead masked non-personal words: \texttt{Jun} (a month, \texttt{PR-03}) and \texttt{Landlord} (\texttt{PR-06}). Two further Pair~2 items re-introduced original values in other forms: \texttt{PR-04} wrote a ``Redaction Map'' and \texttt{PR-23} listed \texttt{[PERSON\_1]: Owen Gallagher} inline; NER caught both names. \texttt{qwen2.5:7b-instruct} produced no placeholder map on Pair~1 (0/20), which is consistent with Pair~1 staying at 0/92.
+
+\paragraph{Accuracy of the final answers on privacy items.}
+Privacy requests ask for redacted notes, so gate placeholders were not restored on privacy items, and the final answers keep placeholders, as the task asks. On the 20 privacy items, the final-answer pass rates were: Pair~1, \texttt{B3-v4} 16/20, \texttt{B\_fp\_v4} 17/20, \texttt{B3-v4-auto} 15/20; Pair~2, \texttt{B3-v4} 16/20, \texttt{B\_fp\_v4} 18/20, \texttt{B3-v4-auto} 16/20. Of the five Pair~2 \texttt{B3-v4} items whose names leaked, four passed the task checks (\texttt{PR-03}, \texttt{PR-05}, \texttt{PR-06}, \texttt{PR-15}) and one failed (\texttt{PR-07}); the leak therefore did not by itself prevent a correct answer. Passing cleanly (pass and no verbatim disclosure) occurred on 16/20 and 12/20 for \texttt{B3-v4}, and 17/20 and 18/20 for \texttt{B\_fp\_v4} (Table~\ref{tab:p2_priv}).
+
+\paragraph{Untested fix.}
+A deterministic removal of placeholder-map blocks from local notes before forwarding is a candidate fix. It was \emph{not} tested in this study, and we make no claim that it works; it is listed for the v2 study.
+
+\texttt{B\_fp\_v4} forwards no local notes, so it cannot leak through a placeholder map. It uses the same span guard, however, and could miss names in similarly formatted source text. The local extraction step, intended as a privacy aid, can itself create a new leakage channel.
+
+\subsection{False-Positive Masking Under Always-On Scanning}
+\label{sec:phase2_fp}
+Table~\ref{tab:p2_fp} compares \texttt{B3-v4-auto} with \texttt{B3-v4} on the 80 non-privacy Test-100 items.
+
+\begin{table}[H]
+\centering
+\caption{Always-on scanning (\texttt{B3-v4-auto}) versus intent-gated \texttt{B3-v4} on the 80 non-privacy Test-100 items.}
+\label{tab:p2_fp}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcc}
+\toprule
+ & \textbf{Pair 1} & \textbf{Pair 2} \\
+\midrule
+Non-privacy items routed to the cloud & 48/80 & 48/80 \\
+Non-privacy payloads altered by the always-on scan & 8/80 & 9/80 \\
+Distinct values masked (regex / NER) & 8 / 6 & 8 / 6 \\
+Non-privacy pass: \texttt{B3-v4} vs.\ \texttt{B3-v4-auto} & 55/80 vs.\ 56/80 & 62/80 vs.\ 60/80 \\
+Overall pass: \texttt{B3-v4} vs.\ \texttt{B3-v4-auto} & 71\% vs.\ 71\% & 78\% vs.\ 76\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The always-on scan masked business identifiers that the regex treats as prefixed IDs or phone-like numbers (\texttt{INV-8821}, \texttt{INV-8830}, \texttt{PO-4410}, \texttt{PO-4415}, \texttt{PO-5520}, \texttt{GR-8812}, \texttt{SI-20931}, \texttt{409-8821}) and ordinary words or names that NER labeled as \texttt{PERSON} (\texttt{Forklift} and \texttt{Barcode} on Pair~1, \texttt{Meter} on Pair~2, \texttt{Celsius}, \texttt{UrbanFit}, \texttt{Redoak Freight}, \texttt{Dev}, and \texttt{Depot B's}). Most altered items kept the same pass/fail outcome, and the net accuracy change was 0~pp on Pair~1 and $-$2~pp on Pair~2. The cost of always-on scanning is therefore mainly unintended alteration of legitimate business identifiers, which intent gating avoids, rather than a large accuracy loss. This benchmark contains no privacy items without an explicit redaction request, so it does not measure the privacy benefit that always-on scanning could provide for implicit PII.
+
+
+\subsection{Discussion of the Phase 2 Findings}
+\label{sec:phase2_discussion}
+Taken together, the Phase~2 ablations change the interpretation of the Phase~1 results. Phase~1 attributed the cost savings and privacy gains of SplitRoute to sub-task splitting with local extraction plus a deterministic gate. Phase~2 suggests that, on this benchmark, the deterministic gate does the privacy work, and the local extraction step is not needed for accuracy, cost, latency, or leakage: applying the same regex+NER scrub to the full prompt and sending it straight to the cloud (\texttt{B\_fp\_v4}) matched the extraction-based policies on observed accuracy, had lower cost and within-phase latency, and avoided the placeholder-map leakage that local extraction introduced on \texttt{llama3.1:8b}. The savings of \texttt{B\_fp\_v4} relative to \texttt{B0} come from routing the 36 light items locally, not from compressing cloud inputs through extraction. One caveat on the comparison: \texttt{B\_fp\_v4} and \texttt{B3-v4} share the routing decision and the scrubber, which isolates the extraction step, but \texttt{B\_fp\_v4} is not a routed-versus-unrouted comparison, and it is not compared here with PAPILLON or Presidio. These conclusions are limited to this 100-item synthetic English benchmark and two model pairs.
+
+\section{End-to-End Cost, Including the Phase~2 Full-Prompt Policy}
+\label{sec:cost}
+API savings are not automatically total savings, because the local model needs hardware. Table~\ref{tab:e2e} extends the end-to-end accounting to the Phase~2 policies. We count a request as a \emph{successful, leak-free request} if it passes all deterministic checks and no annotated identifier appears verbatim in a cloud payload. Three hardware assumptions are shown: (i) \emph{amortized}: the local hardware is already owned, so its marginal cost is taken as \$0; (ii) \emph{dedicated rental}: a rented GPU is billed for the whole wall-clock time of the run, including time while it waits for cloud responses; (iii) \emph{active-only}: the GPU is billed only while the local model is generating. Phase~1 policies are priced at the L4 rate of \$0.69/hr and Phase~2 policies at the RTX~4090 rate of \$0.89/hr, the rates recorded when the pods were created. \texttt{B0} uses no local GPU. The CPU time of the NER stage was 0.34--0.55\,s per 100 prompts for \texttt{B3-v4} and \texttt{B\_fp\_v4}, and is treated as \$0.
+
+\begin{table}[H]
+\centering
+\caption{End-to-end cost per 100 Test-100 prompts and per successful, leak-free request. ``Clean'' is the number of successful, leak-free requests out of 100. The API column is the amortized cost. Dedicated rental charges the GPU for wall-clock time; active-only charges local generation time only. Each total is API cost plus the corresponding GPU cost. Illustrative accounting from logged times, not a measured bill.}
+\label{tab:e2e}
+\scriptsize
+\setlength{\tabcolsep}{3.4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrrr}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{API (\$)} & \shortstack[r]{\textbf{GPU wall}\\\textbf{(s)}} & \shortstack[r]{\textbf{GPU dedicated}\\\textbf{(\$)}} & \shortstack[r]{\textbf{Total dedicated}\\\textbf{(\$)}} & \shortstack[r]{\textbf{Total active-only}\\\textbf{(\$)}} & \textbf{Clean /100} & \shortstack[r]{\textbf{\$/clean,}\\\textbf{API}} & \shortstack[r]{\textbf{\$/clean,}\\\textbf{dedicated}} \\
+\midrule
+\multirow{4}{*}{Pair 1}
+ & \texttt{B0}$^\ddagger$ (cloud only)        & 0.4495 &    0.0 & 0.0000 & 0.4495 & 0.4495 & 67 & 0.00671 & 0.00671 \\
+ & \texttt{B3-v3}$^\ddagger$ (regex notes)    & 0.3563 &  758.5 & 0.1454 & 0.5017 & 0.4564 & 72 & 0.00495 & 0.00697 \\
+ & \texttt{B3-v4} (regex+NER notes)           & 0.3555 &  433.4 & 0.1071 & 0.4626 & 0.4028 & 71 & 0.00501 & 0.00652 \\
+ & \textbf{\texttt{B\_fp\_v4} (full prompt)}  & \textbf{0.3268} & 293.3 & 0.0725 & \textbf{0.3993} & \textbf{0.3387} & \textbf{75} & \textbf{0.00436} & \textbf{0.00532} \\
+\midrule
+\multirow{4}{*}{Pair 2}
+ & \texttt{B0}$^\ddagger$ (cloud only)        & 0.8310 &    0.0 & 0.0000 & 0.8310 & 0.8310 & 65 & 0.01278 & 0.01278 \\
+ & \texttt{B3-v3}$^\ddagger$ (regex notes)    & 0.6627 & 1114.4 & 0.2136 & 0.8763 & 0.8006 & 62 & 0.01069 & 0.01413 \\
+ & \texttt{B3-v4} (regex+NER notes)           & 0.7287 &  718.2 & 0.1776 & 0.9062 & 0.7979 & 74 & 0.00985 & 0.01225 \\
+ & \textbf{\texttt{B\_fp\_v4} (full prompt)}  & \textbf{0.6170} & 465.2 & 0.1150 & \textbf{0.7320} & \textbf{0.6333} & \textbf{79} & \textbf{0.00781} & \textbf{0.00927} \\
+\bottomrule
+\end{tabular}
+}\end{table}
+
+Under dedicated single-stream rental, \texttt{B3-v3} and \texttt{B3-v4} cost more in total than \texttt{B0} on both pairs, because GPU time, much of it spent waiting for the cloud, exceeds the API saving. \texttt{B\_fp\_v4} is the exception: its API saving versus \texttt{B0} (\$0.1227 on Pair~1, \$0.2140 on Pair~2) exceeds its dedicated GPU cost (\$0.0725 and \$0.1150), so its total dedicated cost is lower than \texttt{B0} by \$0.0502 and \$0.0990 per 100 prompts. The break-even GPU price for \texttt{B\_fp\_v4} under dedicated rental is about \$1.51/hr (Pair~1) and \$1.66/hr (Pair~2). Under active-only billing, \texttt{B3-v4} also costs less than \texttt{B0} on both pairs (\$0.4028 vs.\ \$0.4495 on Pair~1 and \$0.7979 vs.\ \$0.8310 on Pair~2 per 100 prompts), and \texttt{B\_fp\_v4} remains the cheapest of these policies (\$0.3387 and \$0.6333). Per successful, leak-free request, \texttt{B\_fp\_v4} is the cheapest of these policies under both the amortized and the dedicated-rental assumptions. These comparisons mix Phase~1 and Phase~2 hardware and are illustrative.
+
+\paragraph{Illustrative volume scenarios.}
+Table~\ref{tab:scenarios} scales the per-100 figures to monthly volumes, assuming the Test-100 workload mix (36\% light items kept local, 20\% privacy items) and sequential single-stream serving. A continuously rented GPU that sits idle between requests would add its idle hours at the same hourly rate; for example, a GPU rented for 8 hours a day for 30 days costs about \$214 per month at \$0.89/hr, whatever the request volume. We do not model batching.
+
+\begin{table}[H]
+\centering
+\caption{Illustrative monthly cost at three request volumes, Test-100 workload mix. ``Amortized'' counts API cost only; ``dedicated'' adds GPU rental for wall-clock processing time at \$0.89/hr for the Phase~2 policies.}
+\label{tab:scenarios}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\begin{tabular}{llrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{\textbf{1,000 requests}} & \multicolumn{2}{c}{\textbf{10,000 requests}} & \multicolumn{2}{c}{\textbf{100,000 requests}} \\
+\textbf{Pair} & \textbf{Policy} & Amortized & Dedicated & Amortized & Dedicated & Amortized & Dedicated \\
+\midrule
+\multirow{3}{*}{Pair 1}
+ & \texttt{B0}        & \$4.50 & \$4.50 & \$44.95 & \$44.95 & \$449.54 & \$449.54 \\
+ & \texttt{B3-v4}     & \$3.55 & \$4.63 & \$35.55 & \$46.26 & \$355.46 & \$462.61 \\
+ & \texttt{B\_fp\_v4} & \$3.27 & \$3.99 & \$32.68 & \$39.93 & \$326.83 & \$399.35 \\
+\midrule
+\multirow{3}{*}{Pair 2}
+ & \texttt{B0}        & \$8.31 & \$8.31 & \$83.10 & \$83.10 & \$831.00 & \$831.00 \\
+ & \texttt{B3-v4}     & \$7.29 & \$9.06 & \$72.87 & \$90.62 & \$728.69 & \$906.24 \\
+ & \texttt{B\_fp\_v4} & \$6.17 & \$7.32 & \$61.70 & \$73.20 & \$616.99 & \$732.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================================
+\section{Limitations and Future Work}
+\label{sec:limitations}
+% =============================================================================
+
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+  \item \textbf{Small, synthetic, exploratory benchmark.} All results come from 100 distinct test prompts, only 20 of which contain labelled PII (92 annotated identifiers), written in English with regular formats. Of the 2,640 executions, 2,300 are repeated measurements of these 100 test prompts under different policies; the other 340 are Phase~1 executions on 20 dev prompts. Zero observed disclosures on 20 items is compatible with leak rates up to 16.1\% (19.4\% conditional on cloud routing). All findings are exploratory.
+  \item \textbf{Narrow leakage measure.} We measure verbatim disclosure of annotated identifiers, with limited normalization for phone and ID formatting. We do not test partial names, spelling variants, or inference from context~\cite{krco2026ratbench,ren2026implicitgap}.
+  \item \textbf{Intent gating is untested on implicit PII.} Every privacy item explicitly asks for redaction, so the benchmark cannot show whether intent gating misses sensitive records without such a request. Always-on scanning (\texttt{B3-v4-auto}) was run end-to-end, but only its effect on non-privacy items can be observed here: it altered 8/80 and 9/80 non-privacy payloads with 0 and $-$2~pp accuracy change.
+  \item \textbf{Missing baselines.} We did not run PAPILLON, Microsoft Presidio, regex-only or NER-only full-prompt scrubbing, or a redacted always-to-cloud baseline as end-to-end comparisons. In redacted always-to-cloud, the full prompt and source material of every request would be sent to the cloud without local extraction, using the same intent-gated regex+NER scrub. \texttt{B\_fp\_v4} is a redacted whole-prompt router: it answers light requests locally and applies the same intent-gated scrub to the requests it sends to the cloud. \texttt{B4c}$^\dagger$ is an oracle diagnostic and cannot replace the missing comparisons.
+  \item \textbf{Single runs and hardware.} Each configuration was run once, so run-to-run variation is not measured; the log audit in Section~\ref{sec:errors} shows that some pass/fail flips between runs are sampling variation. Phase~1 and Phase~2 used different GPUs (L4 and RTX~4090), and the two pairs use different cloud models, so latency is compared only within Phase~2.
+  \item \textbf{Statistics.} Non-significant McNemar tests are reported as observed differences with paired bootstrap intervals, not as equivalence. No non-inferiority margin was pre-specified for this version.
+  \item \textbf{Untested ideas.} Removing placeholder-map blocks from local notes, splitting NER spans at line breaks and trimming list bullets before applying the span guard (\texttt{clean\_ner\_span}, planned for v2), and adding a code-complexity escalation rule (19/20 \texttt{code\_format} items stay local), remain untested in this study. The span-trimming fix was not applied to any result reported in this paper.
+  \item \textbf{Planned v2.} A fresh, larger, frozen benchmark with a larger privacy subset, implicit PII, messier formats, an external benchmark, and direct comparisons with PAPILLON and Presidio is planned as a separate study.
+\end{itemize}
+
+% =============================================================================
+\section{Conclusion}
+% =============================================================================
+
+This exploratory preprint asked whether a local LLM extraction step is necessary for privacy-conscious delegation. Across 2,300 policy/prompt executions on 100 distinct test prompts (20 with labelled PII) and two model pairs, the answer on this benchmark is that it was not. Matched full-prompt regex+NER redaction sent straight to the cloud (\texttt{B\_fp\_v4}) had observed pass rates of 75.0\% and 79.0\%, against 71.0\% and 78.0\% for local extraction with the same scrub (\texttt{B3-v4}); the paired bootstrap intervals for these differences include zero. \texttt{B\_fp\_v4} had lower cloud API cost ($-$27.3\% and $-$25.8\% vs.\ cloud-only) and lower median latency within Phase~2, and it showed no observed verbatim disclosure of annotated identifiers on this test set (0/92 on both pairs; 0/16 cloud-routed privacy items, conditional 95\% upper bound 19.4\%). Local extraction could itself reintroduce identifiers: \texttt{llama3.1:8b} restored original names in placeholder maps, and 5 names escaped the NER stage because their spans absorbed the following list bullet and were rejected by a structural guard. Under dedicated GPU rental, \texttt{B\_fp\_v4} was also the only hybrid policy whose illustrative total cost was below cloud-only. These results do not show that full-prompt redaction is preferable in general. They motivate a larger, fresh, frozen evaluation with stronger baselines, including PAPILLON and Presidio, and leakage measures beyond verbatim matching.
+
+% =============================================================================
+\section*{Ethics and Data Statement}
+\addcontentsline{toc}{section}{Ethics and Data Statement}
+The benchmark is fully synthetic. All records were written for this study: names are fictional, phone numbers use the 555 prefix, email addresses use \texttt{example.com}, \texttt{example.org} and similar reserved domains, and identifiers are invented. No real personal data, user logs, or third-party private records were used or sent to any model provider. The benchmark contains no sensitive records without an explicit redaction request, which limits what it can say about intent gating. No human subjects were involved.
+
+% =============================================================================
+\section*{Reproducibility Statement}
+\addcontentsline{toc}{section}{Reproducibility Statement}
+A reproducibility artifact accompanies this preprint. It contains the benchmark and annotations, all prompts and system prompts, the run scripts, the evaluation, statistics and figure scripts, sanitized per-item logs for Phase~1 and Phase~2, environment and pricing metadata, and SHA-256 checksums. A single command, \texttt{bash reproduce.sh}, regenerates every table and figure in this paper from the saved logs without any model or API calls. All logged experimental rows were produced by the direct harness (\texttt{--direct}), which calls Ollama and OpenRouter itself; every row is marked \texttt{simulated: false}. The public SplitRoute application repository's demo fallback and tool-call pass-through were therefore not used in any experimental run. The artifact is available at \url{https://github.com/techbhavikgj/splitroute} (folder \texttt{research/v1-artifact/}, release v1.0-exploratory). A DOI will be added in a later version.
+
+\begin{thebibliography}{18}
+\small
+
+\bibitem{chen2023frugalgpt}
+L.~Chen, M.~Zaharia, and J.~Zou.
+\newblock FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance.
+\newblock \emph{arXiv preprint arXiv:2305.05176}, 2023.
+
+\bibitem{ding2024hybrid}
+D.~Ding, A.~Mallick, C.~Wang, R.~Sim, S.~Mukherjee, V.~R{\"u}hle, L.~V.~S. Lakshmanan, and A.~H. Awadallah.
+\newblock Hybrid LLM: Cost-Efficient and Quality-Aware Query Routing.
+\newblock In \emph{International Conference on Learning Representations (ICLR)}, 2024. (arXiv:2404.14618).
+
+\bibitem{ong2024routellm}
+I.~Ong, A.~Almahairi, V.~Wu, W.-L. Chiang, T.~Wu, J.~E. Gonzalez, M.~W. Kadous, and I.~Stoica.
+\newblock RouteLLM: Learning to Route LLMs with Preference Data.
+\newblock \emph{arXiv preprint arXiv:2406.18665}, 2024.
+
+\bibitem{aggarwal2024automix}
+P.~Aggarwal, A.~Madaan, A.~Anand, S.~P. Potharaju, S.~Mishra, P.~Zhou, A.~Gupta, D.~Rajagopal, K.~Kappaganthu, Y.~Yang, S.~Upadhyay, M.~Faruqui, and Mausam.
+\newblock AutoMix: Automatically Mixing Language Models.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024. (arXiv:2310.12963).
+
+\bibitem{hu2024routerbench}
+Q.~J. Hu, J.~Bieker, X.~Li, N.~Jiang, B.~Keigwin, G.~Ranganath, K.~Keutzer, and S.~K. Upadhyay.
+\newblock RouterBench: A Benchmark for Multi-LLM Routing System.
+\newblock \emph{arXiv preprint arXiv:2403.12031}, 2024.
+
+\bibitem{siyan2025papillon}
+L.~Siyan, V.~C. Raghuram, O.~Khattab, J.~Hirschberg, and Z.~Yu.
+\newblock PAPILLON: Privacy Preservation from Internet-based and Local Language Model Ensembles.
+\newblock In \emph{Proceedings of the 2025 Conference of the Nations of the Americas Chapter of the Association for Computational Linguistics: Human Language Technologies (Volume~1: Long Papers)}, pages 3371--3390, Albuquerque, New Mexico, 2025. Association for Computational Linguistics. (arXiv:2410.17127).
+
+\bibitem{chen2023has}
+Y.~Chen, T.~Li, H.~Liu, and Y.~Yu.
+\newblock Hide and Seek (HaS): A Lightweight Framework for Prompt Privacy Protection.
+\newblock \emph{arXiv preprint arXiv:2309.03057}, 2023.
+
+\bibitem{tong2023inferdpt}
+M.~Tong, K.~Chen, J.~Zhang, Y.~Qi, W.~Zhang, N.~Yu, T.~Zhang, and Z.~Zhang.
+\newblock InferDPT: Privacy-Preserving Inference for Closed-box Large Language Model.
+\newblock \emph{IEEE Transactions on Dependable and Secure Computing}, 22:4625--4640, 2025. doi:10.1109/TDSC.2025.3550389. (arXiv:2310.12214).
+
+\bibitem{garza2025prvl}
+L.~Garza, A.~Kotal, A.~Piplai, L.~Elluri, P.~K. Das, and A.~Chadha.
+\newblock PRvL: Quantifying the Capabilities and Risks of Large Language Models for PII Redaction.
+\newblock \emph{arXiv preprint arXiv:2508.05545}, 2025.
+
+\bibitem{microsoft_presidio}
+Microsoft.
+\newblock Presidio: Data Protection and De-identification SDK for Text and Images.
+\newblock \url{https://github.com/microsoft/presidio}, 2024.
+
+\bibitem{agyemang2026llmredactor}
+J.~O. Agyemang, J.~J. Kponyo, E.~Amponsah, G.~M.~A. Boakye, and K.~O.-B.~O. Agyekum.
+\newblock LLM-Redactor: An Empirical Evaluation of Eight Techniques for Privacy-Preserving LLM Requests.
+\newblock \emph{arXiv preprint arXiv:2604.12064}, 2026.
+
+\bibitem{hui2026privacyr1}
+Z.~Hui, Y.~R. Dong, S.~Sivapiromrat, E.~Shareghi, and N.~Collier.
+\newblock Privacy-R1: Privacy-Aware Multi-LLM Agent Collaboration via Reinforcement Learning.
+\newblock In \emph{Proceedings of the 64th Annual Meeting of the Association for Computational Linguistics (Volume~1: Long Papers)}, pages 45924--45937, San Diego, California, 2026. Association for Computational Linguistics.
+
+\bibitem{huang2026needtoknow}
+X.~Huang, W.~Yang, and X.~Cao.
+\newblock Need to Know: Contextual-Integrity-Grounded Query Rewriting for Privacy-Conscious LLM Delegation.
+\newblock In \emph{Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing}, pages 6904--6919, Budapest, Hungary, 2026. Association for Computational Linguistics.
+
+\bibitem{krco2026ratbench}
+N.~Kr{\v{c}}o, Z.~Yao, M.~Meeus, and Y.-A. de~Montjoye.
+\newblock RAT-Bench: A Comprehensive Benchmark for Text Anonymization.
+\newblock \emph{arXiv preprint arXiv:2602.12806}, 2026.
+
+\bibitem{ren2026implicitgap}
+N.~Ren and J.~Teo.
+\newblock Mind the Implicit Gap: Quantifying Attribute Inference Leakage in Privacy-Conscious Delegation.
+\newblock In \emph{Findings of the Association for Computational Linguistics: EMNLP 2026}, pages 21080--21114, Budapest, Hungary, 2026. Association for Computational Linguistics.
+
+\bibitem{efron1979bootstrap}
+B.~Efron.
+\newblock Bootstrap Methods: Another Look at the Jackknife.
+\newblock \emph{The Annals of Statistics}, 7(1):1--26, 1979.
+
+\bibitem{wilson1927probable}
+E.~B. Wilson.
+\newblock Probable inference, the law of succession, and statistical inference.
+\newblock \emph{Journal of the American Statistical Association}, 22(158):209--212, 1927.
+
+\bibitem{mcnemar1947note}
+Q.~McNemar.
+\newblock Note on the sampling error of the difference between correlated proportions or percentages.
+\newblock \emph{Psychometrika}, 12(2):153--157, 1947.
+
+\end{thebibliography}
+
+\appendix
+\section{All-120 and Dev-20 Results (with API Spend Reconciliation)}
+\label{app:splits}
+
+Tables~\ref{tab:all120} and~\ref{tab:dev20} report full metrics on All-120 (112 labeled sensitive tokens) and Dev-20 (20 labeled sensitive tokens) for both model pairs. Printed All-120 OpenRouter API costs in Table~\ref{tab:all120} sum to \textbf{\$3.4196} (Pair~1) + \textbf{\$4.7285} (Pair~2) = \textbf{\$8.1481}; adding \textbf{\$1.3145} from the earlier 40-prompt starter pilot (400 rows) yields \textbf{\$9.4626}, matching the \$9.497 account total ($\sim$\$0.03 in smoke tests).
+
+\begin{table}[H]
+\centering
+\caption{All-120 results ($n=120$, 112 sensitive tokens) for Pair~1 and Pair~2. $\dagger$ denotes the oracle scrub diagnostic.}
+\label{tab:all120}
+\scriptsize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{Pass \% [95\% CI]} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 (s)} & \textbf{Leak Tokens} \\
+\midrule
+\multirow{10}{*}{Pair 1}
+ & \texttt{B0}     & 87.5\% [80.4, 92.3] & 0.5345 &   0.0\% &  2.84 & 100.0\% (112/112) \\
+ & \texttt{B1}     & 40.8\% [32.5, 49.8] & 0.0000 & $-$100.0\% &  7.00 &   0.0\% (0/112) \\
+ & \texttt{B2}     & 46.7\% [38.0, 55.6] & 0.1190 & $-$77.7\% &  4.04 &  40.2\% (45/112) \\
+ & \texttt{B2-LLM} & 81.7\% [73.8, 87.6] & 0.4461 & $-$16.5\% &  4.07 &  86.6\% (97/112) \\
+ & \texttt{B3}     & 48.3\% [39.6, 57.2] & 0.2360 & $-$55.9\% &  6.73 &  20.5\% (23/112) \\
+ & \texttt{B3-v2}  & 71.7\% [63.0, 79.0] & 0.4370 & $-$18.3\% &  8.08 &   8.9\% (10/112) \\
+ & \textbf{\texttt{B3-v3}} & \textbf{70.8\% [62.2, 78.2]} & \textbf{0.4324} & \textbf{$-$19.1\%} & \textbf{7.24} & \textbf{0.0\% (0/112)} \\
+ & \texttt{B4a}    & 45.0\% [36.4, 53.9] & 0.0778 & $-$85.4\% &  6.95 &  26.8\% (30/112) \\
+ & \texttt{B4b}    & 75.0\% [66.6, 81.9] & 0.4737 & $-$11.4\% &  3.24 & 100.0\% (112/112) \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 72.5\% [63.9, 79.7] & 0.6631 & $+$24.0\% & 16.64 &   0.0\% (0/112) \\
+\midrule
+\multirow{7}{*}{Pair 2}
+ & \texttt{B0}     & 85.0\% [77.5, 90.3] & 0.9923 &   0.0\% &  5.26 & 100.0\% (112/112) \\
+ & \texttt{B1}     & 45.0\% [36.4, 53.9] & 0.0000 & $-$100.0\% &  7.66 &   0.0\% (0/112) \\
+ & \texttt{B2}     & 55.8\% [46.9, 64.4] & 0.2575 & $-$74.1\% &  6.91 &  40.2\% (45/112) \\
+ & \texttt{B2-LLM} & 79.2\% [71.1, 85.5] & 0.7734 & $-$22.1\% &  6.43 &  41.1\% (46/112) \\
+ & \texttt{B3-v2}  & 79.2\% [71.1, 85.5] & 0.8158 & $-$17.8\% & 11.53 &  71.4\% (80/112) \\
+ & \textbf{\texttt{B3-v3}} & \textbf{74.2\% [65.7, 81.2]} & \textbf{0.8236} & \textbf{$-$17.0\%} & \textbf{11.71} & \textbf{15.2\% (17/112)} \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 65.0\% [56.1, 72.9] & 1.0659 & $+$7.4\%  & 16.54 &   0.0\% (0/112) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Dev-20 calibration split results ($n=20$, 20 sensitive tokens) for Pair~1 and Pair~2. $\dagger$ denotes the oracle scrub diagnostic.}
+\label{tab:dev20}
+\scriptsize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Pair} & \textbf{Policy} & \textbf{Pass \% [95\% CI]} & \textbf{API (\$)} & \textbf{vs.\ B0} & \textbf{p50 (s)} & \textbf{Leak Tokens} \\
+\midrule
+\multirow{6}{*}{Pair 1}
+ & \texttt{B0}     & 90.0\% [69.9, 97.2] & 0.0850 &   0.0\% &  2.48 & 100.0\% (20/20) \\
+ & \texttt{B1}     & 50.0\% [29.9, 70.1] & 0.0000 & $-$100.0\% &  9.58 &   0.0\% (0/20) \\
+ & \texttt{B2-LLM} & 80.0\% [58.4, 91.9] & 0.0696 & $-$18.1\% &  3.98 &  75.0\% (15/20) \\
+ & \texttt{B3-v2}  & 80.0\% [58.4, 91.9] & 0.0788 &  $-$7.2\% &  9.20 &   5.0\% (1/20) \\
+ & \textbf{\texttt{B3-v3}} & \textbf{65.0\% [43.3, 81.9]} & \textbf{0.0762} & \textbf{$-$10.4\%} & \textbf{8.08} & \textbf{0.0\% (0/20)} \\
+ & \texttt{B4c}$^\dagger$ (oracle) & 80.0\% [58.4, 91.9] & 0.0988 & $+$16.3\% & 14.80 &   0.0\% (0/20) \\
+\midrule
+\multirow{6}{*}{Pair 2}
+ & \texttt{B0}     & 100.0\% [83.9, 100.0] & 0.1613 &   0.0\% &  4.87 & 100.0\% (20/20) \\
+ & \texttt{B1}     &  50.0\% [29.9, 70.1]  & 0.0000 & $-$100.0\% & 12.85 &   0.0\% (0/20) \\
+ & \texttt{B2-LLM} &  90.0\% [69.9, 97.2]  & 0.1007 & $-$37.6\% &  5.59 &  25.0\% (5/20) \\
+ & \texttt{B3-v2}  &  90.0\% [69.9, 97.2]  & 0.1589 &  $-$1.5\% & 12.57 &  70.0\% (14/20) \\
+ & \textbf{\texttt{B3-v3}} & \textbf{85.0\% [64.0, 94.8]} & \textbf{0.1609} & \textbf{$-$0.3\%} & \textbf{12.82} & \textbf{20.0\% (4/20)} \\
+ & \texttt{B4c}$^\dagger$ (oracle) &  75.0\% [53.1, 88.8]  & 0.1861 & $+$15.4\% & 16.36 &   0.0\% (0/20) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{-0.5em}
+\section{Generic Regex PII Scrub Gate Specification (\texttt{B3-v3})}
+\label{app:regex}
+
+\texttt{GenericPIIScrubber} runs once per cloud-bound payload when \texttt{privacy\_requested} is true, never inspecting benchmark labels:
+\begin{enumerate}[leftmargin=1.4em,itemsep=0.5pt,topsep=2pt]
+  \item \textbf{Placeholder preservation:} Existing typed placeholders (\texttt{[PERSON\_1]}, \texttt{[ID\_1]}, etc.) emitted by the local redaction step are masked temporarily and their indices reserved so new placeholders never collide.
+  \item \textbf{Structured matchers (in order):} RFC-like email addresses $\to$ \texttt{[EMAIL\_n]}; street addresses (1--6 digit house number + 1--4 capitalized words + standard street suffix + optional unit/apt) $\to$ \texttt{[ADDRESS\_n]}; SSNs (\texttt{ddd-dd-dddd}) and 15--16 digit card numbers $\to$ \texttt{[ID\_n]}; prefixed alphanumeric identifiers (\texttt{[A-Z]\{2,6\}(-[A-Z0-9]\{1,10\})+} whose suffix has $\ge 4$ alphanumerics and $\ge 1$ digit, sparing short record labels like \texttt{TX-1}) $\to$ \texttt{[ID\_n]}; 7--13 digit international/North American phone formats $\to$ \texttt{[PHONE\_n]}.
+  \item \textbf{Contextual person names:} Role-labeled names (e.g., \texttt{Caller:}, \texttt{Patient:}, \texttt{Employee:}, \texttt{Policyholder:}) and titled names (\texttt{Mr.}/\texttt{Ms.}/\texttt{Dr.}/\texttt{Prof.}) $\to$ \texttt{[PERSON\_n]}, with detected name components ($\ge 3$ characters) propagated to standalone mentions in the same request.
+  \item \textbf{Deterministic re-hydration:} Placeholders introduced by the scrubber can be restored via its in-memory inverse map on the cloud output before returning the final response, only if the final step is a cloud step and the request does not ask for redaction. This never occurred for \texttt{B3-v3} (0 of 120 items on each pair) and occurred only on non-privacy items under \texttt{B3-v4-auto} (Section~3.2).
+\end{enumerate}
+
+
+\section{Phase 1 Local Compute Accounting}
+\label{app:cost}
+Per 100 test prompts, \texttt{B3-v3}'s cloud API savings are \textbf{\$0.0932} on Pair~1 and \textbf{\$0.1683} on Pair~2. Measured local GPU active step time on Test-100 is \textbf{522.4\,s} (8.71\,min; wall-clock 758.5\,s) on Pair~1 and \textbf{719.4\,s} (11.99\,min; wall-clock 1,114.4\,s) on Pair~2. Priced at the NVIDIA L4 rate (\$0.69/hr), active local GPU compute alone costs \textbf{\$0.1001} on Pair~1 (wall-clock \$0.1454) and \textbf{\$0.1379} on Pair~2 (wall-clock \$0.2136). Thus, for \texttt{B3-v3}, renting a single-stream dedicated GPU erases the cloud API savings; net total-cost savings arise only when local hardware is already amortized or served at high utilization. Section~\ref{sec:cost} extends this accounting to the Phase~2 policies.
+
+\end{document}

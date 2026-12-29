@@ -1,0 +1,380 @@
+{
+ "pair1": {
+  "pass_counts": {
+   "B0": 87,
+   "B1": 39,
+   "B2": 43,
+   "B2-LLM": 82,
+   "B3": 46,
+   "B3-v2": 70,
+   "B3-v3": 72,
+   "B4a": 42,
+   "B4b": 73,
+   "B4c": 71,
+   "B3-v4": 71,
+   "B_fp_v4": 75,
+   "B3-v4-auto": 71
+  },
+  "mcnemar": {
+   "B3-v4 vs B_fp_v4": {
+    "a_only": 4,
+    "b_only": 8,
+    "p": 0.3877
+   },
+   "B3-v3 vs B3-v4": {
+    "a_only": 3,
+    "b_only": 2,
+    "p": 1.0
+   },
+   "B3-v4 vs B3-v4-auto": {
+    "a_only": 3,
+    "b_only": 3,
+    "p": 1.0
+   },
+   "B_fp_v4 vs B0": {
+    "a_only": 2,
+    "b_only": 14,
+    "p": 0.0042
+   },
+   "B_fp_v4 vs B3-v3": {
+    "a_only": 8,
+    "b_only": 5,
+    "p": 0.5811
+   },
+   "B3-v4-auto vs B_fp_v4": {
+    "a_only": 4,
+    "b_only": 8,
+    "p": 0.3877
+   }
+  },
+  "privacy": {
+   "B0": {
+    "n": 20,
+    "pass_clean": 0,
+    "pc_ci": [
+     0.0,
+     16.1
+    ],
+    "leaked_items": 20,
+    "leak_ci": [
+     83.9,
+     100.0
+    ]
+   },
+   "B3-v3": {
+    "n": 20,
+    "pass_clean": 16,
+    "pc_ci": [
+     58.4,
+     91.9
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   },
+   "B3-v4": {
+    "n": 20,
+    "pass_clean": 16,
+    "pc_ci": [
+     58.4,
+     91.9
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   },
+   "B_fp_v4": {
+    "n": 20,
+    "pass_clean": 17,
+    "pc_ci": [
+     64.0,
+     94.8
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   },
+   "B3-v4-auto": {
+    "n": 20,
+    "pass_clean": 15,
+    "pc_ci": [
+     53.1,
+     88.8
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   },
+   "B4c": {
+    "n": 20,
+    "pass_clean": 17,
+    "pc_ci": [
+     64.0,
+     94.8
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   }
+  },
+  "cloud_routed_counts": {
+   "B3-v4": 64,
+   "B_fp_v4": 64,
+   "B3-v4-auto": 64
+  },
+  "routes_identical": true,
+  "local_ms_sum": {
+   "B3-v4": 191.4,
+   "B_fp_v4": 48.1,
+   "B3-v4-auto": 190.7
+  },
+  "local_calls": {
+   "B3-v4": 114,
+   "B_fp_v4": 36,
+   "B3-v4-auto": 114
+  },
+  "cloud_tokens": {
+   "B3-v4": [
+    25436,
+    29187
+   ],
+   "B_fp_v4": [
+    18738,
+    27999
+   ],
+   "B3-v4-auto": [
+    25464,
+    29276
+   ]
+  },
+  "cloud_tokens_p3": {
+   "B0": [
+    26124,
+    38423
+   ],
+   "B3-v3": [
+    25394,
+    29279
+   ]
+  },
+  "cost": {
+   "B3-v4": 0.35546,
+   "B_fp_v4": 0.326835,
+   "B3-v4-auto": 0.35642
+  },
+  "flips_v4_vs_fp": {
+   "fp_only": [
+    "ER-03",
+    "ER-08",
+    "ER-21",
+    "CF-23",
+    "CA-06",
+    "CA-20",
+    "PR-08",
+    "PR-23"
+   ],
+   "v4_only": [
+    "ER-05",
+    "SS-08",
+    "CF-18",
+    "PR-04"
+   ]
+  }
+ },
+ "pair2": {
+  "pass_counts": {
+   "B0": 82,
+   "B1": 44,
+   "B2": 52,
+   "B2-LLM": 77,
+   "B3-v2": 77,
+   "B3-v3": 72,
+   "B4c": 63,
+   "B3-v4": 78,
+   "B_fp_v4": 79,
+   "B3-v4-auto": 76
+  },
+  "mcnemar": {
+   "B3-v4 vs B_fp_v4": {
+    "a_only": 4,
+    "b_only": 5,
+    "p": 1.0
+   },
+   "B3-v3 vs B3-v4": {
+    "a_only": 2,
+    "b_only": 8,
+    "p": 0.1094
+   },
+   "B3-v4 vs B3-v4-auto": {
+    "a_only": 3,
+    "b_only": 1,
+    "p": 0.625
+   },
+   "B_fp_v4 vs B0": {
+    "a_only": 9,
+    "b_only": 12,
+    "p": 0.6636
+   },
+   "B_fp_v4 vs B3-v3": {
+    "a_only": 10,
+    "b_only": 3,
+    "p": 0.0923
+   },
+   "B3-v4-auto vs B_fp_v4": {
+    "a_only": 3,
+    "b_only": 6,
+    "p": 0.5078
+   }
+  },
+  "privacy": {
+   "B0": {
+    "n": 20,
+    "pass_clean": 0,
+    "pc_ci": [
+     0.0,
+     16.1
+    ],
+    "leaked_items": 20,
+    "leak_ci": [
+     83.9,
+     100.0
+    ]
+   },
+   "B3-v3": {
+    "n": 20,
+    "pass_clean": 5,
+    "pc_ci": [
+     11.2,
+     46.9
+    ],
+    "leaked_items": 13,
+    "leak_ci": [
+     43.3,
+     81.9
+    ]
+   },
+   "B3-v4": {
+    "n": 20,
+    "pass_clean": 12,
+    "pc_ci": [
+     38.7,
+     78.1
+    ],
+    "leaked_items": 5,
+    "leak_ci": [
+     11.2,
+     46.9
+    ]
+   },
+   "B_fp_v4": {
+    "n": 20,
+    "pass_clean": 18,
+    "pc_ci": [
+     69.9,
+     97.2
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   },
+   "B3-v4-auto": {
+    "n": 20,
+    "pass_clean": 12,
+    "pc_ci": [
+     38.7,
+     78.1
+    ],
+    "leaked_items": 5,
+    "leak_ci": [
+     11.2,
+     46.9
+    ]
+   },
+   "B4c": {
+    "n": 20,
+    "pass_clean": 13,
+    "pc_ci": [
+     43.3,
+     81.9
+    ],
+    "leaked_items": 0,
+    "leak_ci": [
+     0.0,
+     16.1
+    ]
+   }
+  },
+  "cloud_routed_counts": {
+   "B3-v4": 64,
+   "B_fp_v4": 64,
+   "B3-v4-auto": 64
+  },
+  "routes_identical": true,
+  "local_ms_sum": {
+   "B3-v4": 280.0,
+   "B_fp_v4": 65.8,
+   "B3-v4-auto": 254.5
+  },
+  "local_calls": {
+   "B3-v4": 114,
+   "B_fp_v4": 36,
+   "B3-v4-auto": 114
+  },
+  "cloud_tokens": {
+   "B3-v4": [
+    52079,
+    62453
+   ],
+   "B_fp_v4": [
+    28987,
+    55902
+   ],
+   "B3-v4-auto": [
+    52178,
+    62590
+   ]
+  },
+  "cloud_tokens_p3": {
+   "B0": [
+    40369,
+    75026
+   ],
+   "B3-v3": [
+    51993,
+    55871
+   ]
+  },
+  "cost": {
+   "B3-v4": 0.728688,
+   "B_fp_v4": 0.616994,
+   "B3-v4-auto": 0.730256
+  },
+  "flips_v4_vs_fp": {
+   "fp_only": [
+    "ER-08",
+    "CA-05",
+    "CA-08",
+    "PR-07",
+    "PR-08"
+   ],
+   "v4_only": [
+    "SS-20",
+    "SS-24",
+    "CA-18",
+    "CA-20"
+   ]
+  }
+ }
+}

@@ -4,6 +4,16 @@ SplitRoute is an open-source hybrid local + cloud AI router. You choose whether 
 
 The app ships with a demo engine, so the web UI, proxy, and benchmark suite work with no API keys and no Ollama install.
 
+## Research paper (v1, exploratory preprint)
+
+Bhavik Lal. [Is Local LLM Extraction Necessary for Privacy-Conscious Delegation? An Exploratory Study of Accuracy, Cost, Latency and Identifier Leakage](paper/v1/splitroute_paper.pdf). Exploratory preprint, December 2026. Not peer reviewed.
+
+- [Paper sources](paper/v1/) and [plain-English guide](paper/v1/splitroute_plain_english_guide.pdf)
+- [Reproducibility artifact](research/v1-artifact/): synthetic benchmark, code and saved logs; run reproduce.sh to regenerate the results offline without paid API calls
+- [Release v1.0-exploratory](https://github.com/techbhavikgj/splitroute/releases/tag/v1.0-exploratory)
+
+The paper and guide are licensed under [CC BY 4.0](paper/v1/LICENSE.md). The application and the reproducibility artifact are licensed under MIT.
+
 ## What it does
 
 - **Hybrid mode.** Classifies the query, splits multi-step work, runs light steps (summarize, extract, format, rewrite, simple Q&A) on the local model, and sends reasoning or synthesis to the cloud model.
